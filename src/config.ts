@@ -63,11 +63,28 @@ function budget(
   return parsed;
 }
 
+/** A DNS name or IPv4 address, with an optional port. */
+const HOST_AND_PORT =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::(\d{1,5}))?$/iu;
+const MAX_PORT = 65_535;
+
+function checkedHostname(value: string): string {
+  const match = HOST_AND_PORT.exec(value);
+  const port = match?.[1] === undefined ? undefined : Number(match[1]);
+  if (match === null || (port !== undefined && (port < 1 || port > MAX_PORT))) {
+    throw new Error(
+      `WEB_API_HOSTNAME must be a host name, optionally with :port, and nothing else; got "${value}"`,
+    );
+  }
+  return value;
+}
+
 export function loadConfig(environment: Environment): LambdaConfig {
   const hostname = environment.WEB_API_HOSTNAME?.trim() ?? '';
   if (hostname === '') {
     throw new Error('WEB_API_HOSTNAME is not set');
   }
+  checkedHostname(hostname);
   return {
     webApiHostname: hostname,
     webApiTimeoutMs: budget(

@@ -80,6 +80,29 @@ describe('loadConfig', () => {
     },
   );
 
+  it.each(['web.example', 'web.example:8443', '127.0.0.1:1234', 'a-b.c-d.example'])(
+    'accepts the host %j',
+    (value) => {
+      expect(loadConfig({ WEB_API_HOSTNAME: value }).webApiHostname).toBe(value);
+    },
+  );
+
+  it.each([
+    'web.example/api',
+    'user@web.example',
+    'https://web.example',
+    'web.example:0',
+    'web.example:65536',
+    'web.example:',
+    'web example',
+    '-web.example',
+    'web.example?x=1',
+  ])('rejects the host %j', (value) => {
+    expect(() => loadConfig({ WEB_API_HOSTNAME: value })).toThrow(
+      `WEB_API_HOSTNAME must be a host name, optionally with :port, and nothing else; got "${value}"`,
+    );
+  });
+
   it.each([undefined, '', '  '])('requires WEB_API_HOSTNAME (%j)', (value) => {
     expect(() => loadConfig({ WEB_API_HOSTNAME: value })).toThrow(
       'WEB_API_HOSTNAME is not set',
