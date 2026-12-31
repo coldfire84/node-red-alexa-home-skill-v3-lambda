@@ -106,6 +106,45 @@ describe('a command answered with 200', () => {
     expect(typeOf(reply)).toBe('INTERNAL_ERROR');
   });
 
+  it.each([
+    ['Alexa', 'Response'],
+    ['Alexa', 'ErrorResponse'],
+    ['Alexa.SceneController', 'ActivationStarted'],
+    ['Alexa.SceneController', 'DeactivationStarted'],
+  ])('is passed through as %s %s', async (namespace, name) => {
+    const body = webReply((e) => {
+      Object.assign(e.header as Json, { namespace, name });
+    });
+    expect(await answer(TURN_ON, body)).toEqual(body);
+  });
+
+  it.each([
+    ['Alexa.Discovery', 'Discover.Response'],
+    ['Alexa', 'StateReport'],
+    ['Alexa', 'DeferredResponse'],
+    ['Alexa.Authorization', 'AcceptGrant.Response'],
+    ['Alexa.PowerController', 'Response'],
+    ['Alexa.SceneController', 'Response'],
+  ])(
+    'is INTERNAL_ERROR as %s %s, without the directive filled in',
+    async (namespace, name) => {
+      const reply = await answer(
+        TURN_ON,
+        webReply((e) => {
+          Object.assign(e.header as Json, { namespace, name });
+          delete (e.header as Json).correlationToken;
+          delete e.endpoint;
+        }),
+      );
+      expect(event(reply).header).toMatchObject({
+        namespace: 'Alexa',
+        name: 'ErrorResponse',
+        correlationToken: directiveHeader.correlationToken,
+      });
+      expect(typeOf(reply)).toBe('INTERNAL_ERROR');
+    },
+  );
+
   it('is INTERNAL_ERROR without a header name that is text', async () => {
     const reply = await answer(
       TURN_ON,

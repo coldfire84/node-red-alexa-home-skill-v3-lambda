@@ -114,12 +114,30 @@ function isPropertyList(body: unknown): boolean {
 }
 
 /**
- * The web API's reply to a command, for this directive: the
- * correlationToken and endpointId the web API echoes must be the
- * directive's, and are filled in when it leaves them out. Undefined for a
- * reply that belongs to another directive; that is INTERNAL_ERROR.
+ * The messages Alexa accepts as the synchronous reply to a command, as
+ * namespace/name. The web API sends Alexa.Response, and
+ * Alexa.SceneController.ActivationStarted for scenes; ErrorResponse and
+ * DeactivationStarted are the other documented replies. It does not send
+ * DeferredResponse.
+ */
+const COMMAND_REPLY_TYPES: ReadonlySet<string> = new Set([
+  'Alexa/Response',
+  'Alexa/ErrorResponse',
+  'Alexa.SceneController/ActivationStarted',
+  'Alexa.SceneController/DeactivationStarted',
+]);
+
+/**
+ * The web API's reply to a command, for this directive. Its type must be
+ * one Alexa accepts for a command; the correlationToken and endpointId the
+ * web API echoes must be the directive's, and are filled in when it leaves
+ * them out. Undefined for any other reply; that is INTERNAL_ERROR.
  */
 function commandReply(body: AlexaEvent, directive: Directive): unknown {
+  const { namespace, name } = body.event.header;
+  if (!COMMAND_REPLY_TYPES.has(`${namespace}/${name}`)) {
+    return undefined;
+  }
   const { correlationToken } = directive.directive.header;
   const { endpointId } = endpointOf(directive);
   const event = body.event as AlexaEvent['event'] & {
