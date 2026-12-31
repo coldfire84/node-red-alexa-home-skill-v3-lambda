@@ -160,6 +160,22 @@ const ROUTES: Readonly<Record<Route, RouteHandler>> = {
 };
 
 /**
+ * The directive's header, when the event has one with a namespace and a
+ * name. Alexa always sends one; anything else did not come from Alexa.
+ */
+function headerOf(event: unknown): Directive['directive']['header'] | undefined {
+  const header = (event as { directive?: { header?: unknown } } | null)
+    ?.directive?.header;
+  if (typeof header !== 'object' || header === null) {
+    return undefined;
+  }
+  const { namespace, name } = header as Record<string, unknown>;
+  return typeof namespace === 'string' && typeof name === 'string'
+    ? (header as Directive['directive']['header'])
+    : undefined;
+}
+
+/**
  * The time budget for a web API call: the route's own budget, cut short so
  * that REPLY_MARGIN_MS is left before the function timeout.
  */
@@ -197,8 +213,21 @@ export function createHandler(dependencies: HandlerDependencies): AlexaHandler {
   return async (event, context) => {
     const startedAtMs = wallClock();
     const started = now();
-    const { namespace, name } = event.directive.header;
-    const route = routeOf(event.directive.header);
+    const header = headerOf(event);
+    if (header === undefined) {
+      log({
+        namespace: '',
+        name: '',
+        route: 'none',
+        totalMs: Math.round(now() - started),
+        outcome: 'rejected',
+      });
+      throw new TypeError(
+        'The event is not an Alexa directive: it has no directive.header with a namespace and a name',
+      );
+    }
+    const { namespace, name } = header;
+    const route = routeOf(header);
     let web: Pick<LogEntry, 'web' | 'webMs'> = {};
     const timedWebApi: RouteWebApi = async (request) => {
       const sent = now();

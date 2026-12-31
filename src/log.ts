@@ -10,7 +10,11 @@ export interface LogEntry {
   readonly web?: number | 'timeout' | 'network';
   readonly webMs?: number;
   readonly totalMs: number;
-  readonly outcome: 'replied' | 'threw';
+  /**
+   * replied: Alexa got an answer. threw: the handler failed. rejected: the
+   * event was not an Alexa directive.
+   */
+  readonly outcome: 'replied' | 'threw' | 'rejected';
 }
 
 export type Logger = (entry: LogEntry) => void;
