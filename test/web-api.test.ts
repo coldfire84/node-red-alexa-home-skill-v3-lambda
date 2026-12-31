@@ -6,6 +6,7 @@ import type { Directive } from '../src/directive.js';
 import { createHandler } from '../src/handler.js';
 import {
   KEEP_ALIVE_IDLE_MS,
+  MAX_RESPONSE_BYTES,
   createKeepAliveAgent,
   createWebApi,
   type WebApi,
@@ -165,6 +166,29 @@ describe('timeout', () => {
       reason: 'timeout',
     });
     expect(stub.requests).toHaveLength(0);
+  });
+
+  it('stops reading an answer larger than the limit', async () => {
+    const { webApi } = await setUp({
+      kind: 'reply',
+      status: 200,
+      body: 'x'.repeat(MAX_RESPONSE_BYTES + 1),
+      contentType: 'text/plain',
+    });
+    await expect(webApi(GET)).resolves.toEqual({
+      kind: 'failed',
+      reason: 'network',
+    });
+  });
+
+  it('reads an answer of exactly the limit', async () => {
+    const { webApi } = await setUp({
+      kind: 'reply',
+      status: 200,
+      body: 'x'.repeat(MAX_RESPONSE_BYTES),
+      contentType: 'text/plain',
+    });
+    await expect(webApi(GET)).resolves.toMatchObject({ status: 200 });
   });
 
   it('reports an answer cut off part-way as a network failure', async () => {

@@ -124,10 +124,26 @@ function isStaleConnection(request: ClientRequest, error: unknown): boolean {
   return request.reusedSocket && STALE_CONNECTION_CODES.has(code);
 }
 
+/**
+ * The largest answer read from the web API: Lambda's limit for the reply
+ * to a synchronous invocation. A larger one could not be passed on, and
+ * reading it could exhaust a small function's memory.
+ */
+export const MAX_RESPONSE_BYTES = 6 * 1024 * 1024;
+
 function readResponse(response: IncomingMessage): Promise<WebApiResult> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
-    response.on('data', (chunk: Buffer) => chunks.push(chunk));
+    let size = 0;
+    response.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_RESPONSE_BYTES) {
+        response.destroy();
+        reject(new Error('The answer is larger than MAX_RESPONSE_BYTES'));
+        return;
+      }
+      chunks.push(chunk);
+    });
     response.on('error', reject);
     response.on('end', () => {
       resolve({
@@ -184,6 +200,7 @@ function attempt(
       hasResponse = true;
       readResponse(response).then(settle, () => {
         settle({ kind: 'failed', reason: 'network' });
+        outgoing.destroy();
       });
     });
     outgoing.on('error', (error) => {
