@@ -1,16 +1,16 @@
 {
-  "name": "node-red-smart-home-skill-v3-lambda",
+  "name": "node-red-alexa-home-skill-v3-lambda",
   "version": "0.2.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "node --test test/",
-    "package": "zip -r home-skill.zip index.js node_modules",
-    "publish": "aws lambda update-function-code --function-name Node-RED --zip-file fileb://home-skill-lambda.zip"
-  },
-  "author": "chrismbradford@gmail.com",
+  "private": true,
+  "description": "The Alexa smart home skill Lambda for the Node-RED Smart Home Control service.",
   "license": "Apache-2.0",
-  "dependencies": {
-    "axios": "^0.21.0"
+  "scripts": {
+    "test": "node --test legacy/test/"
+  },
+  "devDependencies": {
+    "axios": "0.21.0"
+  },
+  "overrides": {
+    "follow-redirects": "1.13.0"
   }
 }
