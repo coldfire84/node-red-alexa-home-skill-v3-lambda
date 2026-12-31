@@ -1,6 +1,6 @@
 {
   "name": "node-red-alexa-home-skill-v3-lambda",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "The Alexa smart home skill Lambda for the Node-RED Smart Home Control service.",
   "license": "Apache-2.0",
