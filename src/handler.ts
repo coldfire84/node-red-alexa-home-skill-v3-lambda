@@ -171,7 +171,8 @@ const ROUTES: Readonly<Record<Route, RouteHandler>> = {
     }
     const result = await webApi({
       method: 'GET',
-      path: `/api/v1/getstate/${endpointOf(directive).endpointId}`,
+      // Alexa allows characters such as ?, # and spaces in an endpoint ID.
+      path: `/api/v1/getstate/${encodeURIComponent(endpointOf(directive).endpointId)}`,
       token,
       isSafeToRepeat: true,
     });
