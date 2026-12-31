@@ -37,26 +37,73 @@ interface DirectivePayload {
   readonly [key: string]: unknown;
 }
 
+/** Whether a value is an endpoint the handler can use: an object with an endpointId. */
+export function isEndpoint(value: unknown): value is DirectiveEndpoint {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const { endpointId } = value as Record<string, unknown>;
+  return typeof endpointId === 'string' && endpointId !== '';
+}
+
 /** The endpoint of a directive that must have one. */
 export function endpointOf(directive: Directive): DirectiveEndpoint {
-  const { endpoint, header } = directive.directive;
-  if (endpoint === undefined) {
-    throw new TypeError(`${header.namespace}.${header.name} has no endpoint`);
+  const { endpoint } = directive.directive;
+  if (!isEndpoint(endpoint)) {
+    throw new TypeError('The directive has no usable endpoint');
   }
   return endpoint;
 }
 
+/** The scope types that carry the user's access token. */
+const BEARER_TYPES: ReadonlySet<string> = new Set([
+  'BearerToken',
+  'BearerTokenWithPartition',
+]);
+
+/**
+ * Visible ASCII characters only: what an OAuth bearer token is made of, and
+ * safe in an Authorization header (no spaces, CR, LF or other controls).
+ */
+const HEADER_SAFE_TOKEN = /^[\x21-\x7e]+$/u;
+
+/**
+ * The access token in a scope, or '' when there is none the handler can
+ * send: a missing scope, another scope type, a token that is not text, or
+ * one with characters a header cannot carry.
+ */
+function tokenOf(scope: unknown): string {
+  if (typeof scope !== 'object' || scope === null) {
+    return '';
+  }
+  const { type, token } = scope as Record<string, unknown>;
+  return typeof type === 'string' &&
+    BEARER_TYPES.has(type) &&
+    typeof token === 'string' &&
+    HEADER_SAFE_TOKEN.test(token)
+    ? token
+    : '';
+}
+
+/** The part of a directive's payload named key, if the payload is an object. */
+function payloadPart(directive: Directive, key: string): unknown {
+  const { payload } = directive.directive as { payload?: unknown };
+  return typeof payload === 'object' && payload !== null
+    ? (payload as Record<string, unknown>)[key]
+    : undefined;
+}
+
 /** The user's access token for a directive that targets an endpoint. */
 export function endpointToken(directive: Directive): string {
-  return endpointOf(directive).scope?.token ?? '';
+  return tokenOf(endpointOf(directive).scope);
 }
 
 /** The user's access token for Discover. */
 export function discoveryToken(directive: Directive): string {
-  return directive.directive.payload?.scope?.token ?? '';
+  return tokenOf(payloadPart(directive, 'scope'));
 }
 
 /** The user's access token for AcceptGrant. */
 export function granteeToken(directive: Directive): string {
-  return directive.directive.payload?.grantee?.token ?? '';
+  return tokenOf(payloadPart(directive, 'grantee'));
 }

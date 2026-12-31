@@ -6,6 +6,7 @@ import {
   endpointOf,
   endpointToken,
   granteeToken,
+  isEndpoint,
   type Directive,
 } from './directive.js';
 import {
@@ -95,11 +96,11 @@ function okBody(
 }
 
 /**
- * Whether the directive carries an access token. Without one the web API
- * can only refuse the request, so it is not sent.
+ * Whether the directive carries an access token the handler can send.
+ * Without one the web API can only refuse the request, so it is not sent.
  */
 function hasToken(token: string): boolean {
-  return token.trim() !== '';
+  return token !== '';
 }
 
 /** The web API as a route calls it; the handler sets the time budget. */
@@ -190,22 +191,38 @@ const ROUTES: Readonly<Record<Route, RouteHandler>> = {
     Promise.resolve(errorResponse(directive, INVALID_DIRECTIVE)),
 };
 
+/** The Alexa Smart Home API version the handler answers. */
+const PAYLOAD_VERSION = '3';
+
 /**
- * The directive's header, when the event has one with a namespace and a
- * name. Alexa always sends one; anything else did not come from Alexa.
+ * The directive's header, when the event has a version 3 header with a
+ * messageId, a namespace and a name. Alexa always sends one; anything else
+ * did not come from Alexa.
  */
 function headerOf(
   event: unknown,
 ): Directive['directive']['header'] | undefined {
-  const header = (event as { directive?: { header?: unknown } } | null)
-    ?.directive?.header;
+  const directive = (event as { directive?: unknown } | null)?.directive;
+  const header = (directive as { header?: unknown } | null | undefined)?.header;
   if (typeof header !== 'object' || header === null) {
     return undefined;
   }
-  const { namespace, name } = header as Record<string, unknown>;
-  return typeof namespace === 'string' && typeof name === 'string'
+  const { namespace, name, messageId, payloadVersion } = header as Record<
+    string,
+    unknown
+  >;
+  return typeof namespace === 'string' &&
+    typeof name === 'string' &&
+    typeof messageId === 'string' &&
+    messageId !== '' &&
+    payloadVersion === PAYLOAD_VERSION
     ? (header as Directive['directive']['header'])
     : undefined;
+}
+
+/** Routes whose reply Alexa matches to the directive by correlationToken. */
+function needsCorrelation(route: Route): boolean {
+  return route === 'command' || route === 'report-state';
 }
 
 /**
@@ -218,10 +235,21 @@ function routeFor(
   event: Directive,
 ): Route {
   const route = routeOf(header);
-  const needsEndpoint = route === 'command' || route === 'report-state';
-  return needsEndpoint && event.directive.endpoint === undefined
+  return needsCorrelation(route) && !isEndpoint(event.directive.endpoint)
     ? 'unsupported'
     : route;
+}
+
+/**
+ * Whether the directive can be answered at all: Alexa discards a reply to
+ * a command or ReportState that does not carry its correlationToken.
+ */
+function canCorrelate(header: Directive['directive']['header']): boolean {
+  const { correlationToken } = header as { correlationToken?: unknown };
+  return (
+    !needsCorrelation(routeOf(header)) ||
+    (typeof correlationToken === 'string' && correlationToken !== '')
+  );
 }
 
 /**
@@ -263,7 +291,7 @@ export function createHandler(dependencies: HandlerDependencies): AlexaHandler {
     const startedAtMs = wallClock();
     const started = now();
     const header = headerOf(event);
-    if (header === undefined) {
+    if (header === undefined || !canCorrelate(header)) {
       log({
         namespace: '',
         name: '',
@@ -272,7 +300,7 @@ export function createHandler(dependencies: HandlerDependencies): AlexaHandler {
         outcome: 'rejected',
       });
       throw new TypeError(
-        'The event is not an Alexa directive: it has no directive.header with a namespace and a name',
+        'The event is not an Alexa directive this function can answer: it needs a version 3 directive.header with a messageId, a namespace and a name, and a correlationToken for a command or ReportState',
       );
     }
     const { namespace, name } = header;

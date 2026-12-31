@@ -74,9 +74,12 @@ describe('logging', () => {
     const broken = {
       ...REPORT_STATE.directive,
       endpoint: {
-        scope: { type: 'BearerToken', token: ACCESS_TOKEN },
-        get endpointId(): string {
-          throw new Error('unreadable endpoint');
+        endpointId: 'test-endpoint-1',
+        scope: {
+          type: 'BearerToken',
+          get token(): string {
+            throw new Error('unreadable token');
+          },
         },
       },
     };

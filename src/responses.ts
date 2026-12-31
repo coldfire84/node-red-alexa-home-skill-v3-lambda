@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
-import { endpointOf, endpointToken, type Directive } from './directive.js';
+import {
+  endpointOf,
+  endpointToken,
+  isEndpoint,
+  type Directive,
+} from './directive.js';
 import { ACCEPT_GRANT_FAILED, type AlexaError } from './errors.js';
 
 /**
@@ -69,24 +74,26 @@ export function acceptGrantError() {
 
 /**
  * An Alexa.ErrorResponse to a directive. It echoes the directive's
- * correlationToken and endpointId when the directive has them, as Alexa
- * requires of a synchronous reply.
+ * correlationToken and endpointId when the directive has usable ones, as
+ * Alexa requires of a synchronous reply.
  */
 export function errorResponse(directive: Directive, error: AlexaError) {
-  const { correlationToken } = header(directive);
-  const { endpoint } = directive.directive;
+  const { correlationToken } = header(directive) as {
+    correlationToken?: unknown;
+  };
+  const { endpoint } = directive.directive as { endpoint?: unknown };
   return {
     event: {
       header: {
         namespace: 'Alexa',
         name: 'ErrorResponse',
         messageId: randomUUID(),
-        ...(correlationToken === undefined ? {} : { correlationToken }),
+        ...(typeof correlationToken === 'string' ? { correlationToken } : {}),
         payloadVersion: ALEXA_PAYLOAD_VERSION,
       },
-      ...(endpoint === undefined
-        ? {}
-        : { endpoint: { endpointId: endpoint.endpointId } }),
+      ...(isEndpoint(endpoint)
+        ? { endpoint: { endpointId: endpoint.endpointId } }
+        : {}),
       payload: { ...error },
     },
   };
