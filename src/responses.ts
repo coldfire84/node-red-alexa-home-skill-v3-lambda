@@ -16,7 +16,7 @@ function header(directive: Directive) {
   return directive.directive.header;
 }
 
-export function discoverResponse(directive: Directive, endpoints: unknown) {
+export function discoverResponse(endpoints: unknown) {
   return {
     event: {
       header: {

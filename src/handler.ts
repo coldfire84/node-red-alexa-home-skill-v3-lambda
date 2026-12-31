@@ -1,3 +1,6 @@
+import type { Agent } from 'node:https';
+
+import { REPLY_MARGIN_MS, type LambdaConfig } from './config.js';
 import {
   discoveryToken,
   endpointOf,
@@ -20,15 +23,12 @@ import {
   stateReport,
 } from './responses.js';
 import { routeOf, type Route } from './routes.js';
-import type { Agent } from 'node:https';
-
 import {
   createKeepAliveAgent,
   createWebApi,
   type WebApiRequest,
   type WebApiResult,
 } from './web-api.js';
-import { REPLY_MARGIN_MS, type LambdaConfig } from './config.js';
 
 /** The part of the Lambda context object the handler reads. */
 export interface InvocationContext {
@@ -52,8 +52,13 @@ export interface HandlerDependencies {
 
 const HTTP_OK = 200;
 
+/** A message to Alexa, as far as the handler reads it. */
+interface AlexaEvent {
+  readonly event: { readonly header: { readonly namespace: string; readonly name: string } };
+}
+
 /** Whether a body looks like a message to Alexa: it has event.header. */
-function isAlexaEvent(body: unknown): boolean {
+function isAlexaEvent(body: unknown): body is AlexaEvent {
   if (typeof body !== 'object' || body === null) {
     return false;
   }
@@ -65,12 +70,8 @@ function isAlexaEvent(body: unknown): boolean {
 }
 
 /** Whether a body is the web API's AcceptGrant.Response. */
-function isAcceptGrantResponse(body: unknown): boolean {
-  return (
-    isAlexaEvent(body) &&
-    (body as { event: { header: { name: string } } }).event.header.name ===
-      'AcceptGrant.Response'
-  );
+function isAcceptGrantResponse(body: unknown): body is AlexaEvent {
+  return isAlexaEvent(body) && body.event.header.name === 'AcceptGrant.Response';
 }
 
 /**
@@ -142,7 +143,7 @@ const ROUTES: Readonly<Record<Route, RouteHandler>> = {
     const ok = okBody(result, Array.isArray);
     return ok === undefined
       ? errorResponse(directive, discoveryErrorFor(result))
-      : discoverResponse(directive, ok.body);
+      : discoverResponse(ok.body);
   },
   command: async (directive, webApi, startedAtMs) => {
     const token = endpointToken(directive);
