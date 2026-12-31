@@ -54,7 +54,9 @@ const HTTP_OK = 200;
 
 /** A message to Alexa, as far as the handler reads it. */
 interface AlexaEvent {
-  readonly event: { readonly header: { readonly namespace: string; readonly name: string } };
+  readonly event: {
+    readonly header: { readonly namespace: string; readonly name: string };
+  };
 }
 
 /** Whether a body looks like a message to Alexa: it has event.header. */
@@ -71,7 +73,9 @@ function isAlexaEvent(body: unknown): body is AlexaEvent {
 
 /** Whether a body is the web API's AcceptGrant.Response. */
 function isAcceptGrantResponse(body: unknown): body is AlexaEvent {
-  return isAlexaEvent(body) && body.event.header.name === 'AcceptGrant.Response';
+  return (
+    isAlexaEvent(body) && body.event.header.name === 'AcceptGrant.Response'
+  );
 }
 
 /**
@@ -190,7 +194,9 @@ const ROUTES: Readonly<Record<Route, RouteHandler>> = {
  * The directive's header, when the event has one with a namespace and a
  * name. Alexa always sends one; anything else did not come from Alexa.
  */
-function headerOf(event: unknown): Directive['directive']['header'] | undefined {
+function headerOf(
+  event: unknown,
+): Directive['directive']['header'] | undefined {
   const header = (event as { directive?: { header?: unknown } } | null)
     ?.directive?.header;
   if (typeof header !== 'object' || header === null) {

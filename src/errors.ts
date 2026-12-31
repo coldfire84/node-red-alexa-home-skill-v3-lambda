@@ -108,7 +108,10 @@ const EARLY_ANSWERS: ReadonlyMap<string, AlexaError> = new Map([
       'The service could not pass the command to Node-RED.',
     ),
   ],
-  ['BRIDGE_UNREACHABLE', alexaError('BRIDGE_UNREACHABLE', 'Node-RED is offline.')],
+  [
+    'BRIDGE_UNREACHABLE',
+    alexaError('BRIDGE_UNREACHABLE', 'Node-RED is offline.'),
+  ],
   [
     'ENDPOINT_UNREACHABLE',
     alexaError(

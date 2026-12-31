@@ -80,12 +80,14 @@ describe('loadConfig', () => {
     },
   );
 
-  it.each(['web.example', 'web.example:8443', '127.0.0.1:1234', 'a-b.c-d.example'])(
-    'accepts the host %j',
-    (value) => {
-      expect(loadConfig({ WEB_API_HOSTNAME: value }).webApiHostname).toBe(value);
-    },
-  );
+  it.each([
+    'web.example',
+    'web.example:8443',
+    '127.0.0.1:1234',
+    'a-b.c-d.example',
+  ])('accepts the host %j', (value) => {
+    expect(loadConfig({ WEB_API_HOSTNAME: value }).webApiHostname).toBe(value);
+  });
 
   it.each([
     'web.example/api',

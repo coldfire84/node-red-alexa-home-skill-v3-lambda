@@ -14,8 +14,15 @@ import { startWebStub } from './web-stub.js';
 type Json = Record<string, unknown>;
 
 /** The directive with its token taken out of the given object. */
-function withoutToken(directive: unknown, where: 'endpoint' | 'payload', key: string, token?: string): Json {
-  const copy = structuredClone(directive) as { directive: Record<string, Json> };
+function withoutToken(
+  directive: unknown,
+  where: 'endpoint' | 'payload',
+  key: string,
+  token?: string,
+): Json {
+  const copy = structuredClone(directive) as {
+    directive: Record<string, Json>;
+  };
   const holder = copy.directive[where]?.[key] as Json;
   if (token === undefined) {
     delete holder.token;
@@ -25,7 +32,9 @@ function withoutToken(directive: unknown, where: 'endpoint' | 'payload', key: st
   return copy;
 }
 
-async function answer(directive: unknown): Promise<{ reply: unknown; requests: number }> {
+async function answer(
+  directive: unknown,
+): Promise<{ reply: unknown; requests: number }> {
   const stub = await startWebStub({ kind: 'reply', status: 200, body: [] });
   try {
     const reply = await createHandler({
@@ -51,13 +60,18 @@ describe('a directive without an access token', () => {
     ['a command', TURN_ON, 'endpoint', 'scope'],
     ['ReportState', REPORT_STATE, 'endpoint', 'scope'],
     ['Discover', DISCOVER, 'payload', 'scope'],
-  ] as const)('is answered INVALID_AUTHORIZATION_CREDENTIAL: %s', async (_name, directive, where, key) => {
-    for (const token of [undefined, '', '  ']) {
-      const { reply, requests } = await answer(withoutToken(directive, where, key, token));
-      expect(typeOf(reply)).toBe('INVALID_AUTHORIZATION_CREDENTIAL');
-      expect(requests).toBe(0);
-    }
-  });
+  ] as const)(
+    'is answered INVALID_AUTHORIZATION_CREDENTIAL: %s',
+    async (_name, directive, where, key) => {
+      for (const token of [undefined, '', '  ']) {
+        const { reply, requests } = await answer(
+          withoutToken(directive, where, key, token),
+        );
+        expect(typeOf(reply)).toBe('INVALID_AUTHORIZATION_CREDENTIAL');
+        expect(requests).toBe(0);
+      }
+    },
+  );
 
   it('is answered ACCEPT_GRANT_FAILED for AcceptGrant', async () => {
     const { reply, requests } = await answer(

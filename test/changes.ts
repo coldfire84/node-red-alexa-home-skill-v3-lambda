@@ -273,7 +273,11 @@ const EARLY_ANSWER_TYPES: Readonly<Record<string, string>> = {
 
 function earlyAnswerType(scenario: Scenario): string | undefined {
   const { web } = scenario;
-  if (scenario.kind !== 'command' || web.kind !== 'reply' || web.status !== 503) {
+  if (
+    scenario.kind !== 'command' ||
+    web.kind !== 'reply' ||
+    web.status !== 503
+  ) {
     return undefined;
   }
   const { body } = web;

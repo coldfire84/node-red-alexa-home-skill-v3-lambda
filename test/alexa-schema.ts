@@ -91,7 +91,8 @@ function createValidator(): (type: string) => ValidateFunction | undefined {
     if (pointer === undefined) {
       return undefined;
     }
-    const validate = compiled.get(pointer) ?? ajv.compile({ $ref: `alexa#${pointer}` });
+    const validate =
+      compiled.get(pointer) ?? ajv.compile({ $ref: `alexa#${pointer}` });
     compiled.set(pointer, validate);
     return validate;
   };
@@ -128,19 +129,22 @@ export function validateAlexaMessage(message: unknown): Issue[] {
   const type = `${namespace} ${name}`;
   const validate = validatorFor(type);
   if (validate === undefined) {
-    return [{ path: '/event/header', message: `${type} is not a message to Alexa` }];
+    return [
+      { path: '/event/header', message: `${type} is not a message to Alexa` },
+    ];
   }
   return validate(message) ? [] : schemaIssues(validate.errors ?? []);
 }
 
-function echo(
-  path: string,
-  expected: unknown,
-  actual: unknown,
-): Issue[] {
+function echo(path: string, expected: unknown, actual: unknown): Issue[] {
   return expected === undefined || expected === actual
     ? []
-    : [{ path, message: `must be ${JSON.stringify(expected)}, as in the directive; got ${JSON.stringify(actual)}` }];
+    : [
+        {
+          path,
+          message: `must be ${JSON.stringify(expected)}, as in the directive; got ${JSON.stringify(actual)}`,
+        },
+      ];
 }
 
 /**
@@ -157,7 +161,12 @@ export function validateAlexaResponse(
     ...validateAlexaMessage(reply),
     ...(messageId !== undefined &&
     messageId === at(directive, ['directive', 'header', 'messageId'])
-      ? [{ path: '/event/header/messageId', message: "reuses the directive's messageId" }]
+      ? [
+          {
+            path: '/event/header/messageId',
+            message: "reuses the directive's messageId",
+          },
+        ]
       : []),
     ...echo(
       '/event/header/correlationToken',
@@ -179,6 +188,8 @@ export function vendoredSchemaDigest(): { expected: string; actual: string } {
   };
   return {
     expected: source.sha256,
-    actual: createHash('sha256').update(readFileSync(SCHEMA_FILE)).digest('hex'),
+    actual: createHash('sha256')
+      .update(readFileSync(SCHEMA_FILE))
+      .digest('hex'),
   };
 }

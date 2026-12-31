@@ -42,7 +42,11 @@ describe('the vendored schema', () => {
     expect(
       validateAlexaMessage({
         event: {
-          header: { namespace: 'Alexa', name: 'ErrorResponse', payloadVersion: '3' },
+          header: {
+            namespace: 'Alexa',
+            name: 'ErrorResponse',
+            payloadVersion: '3',
+          },
           payload: { type: 'NO_SUCH_ENDPOINT\t' },
         },
       }),

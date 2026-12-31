@@ -8,7 +8,9 @@
     "test": "vitest run && node --test legacy/test/",
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.ts",
-    "benchmark": "node test/benchmark.ts"
+    "benchmark": "node test/benchmark.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
@@ -17,6 +19,7 @@
     "ajv-formats": "^3.0.1",
     "axios": "0.21.0",
     "esbuild": "^0.28.2",
+    "prettier": "^3.10.3",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
   },

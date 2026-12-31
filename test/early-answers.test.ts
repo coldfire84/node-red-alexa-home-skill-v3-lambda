@@ -104,13 +104,16 @@ describe('early answers to a command', () => {
   });
 
   it('gives each reply its own messageId', async () => {
-    const replies = (await withStub(earlyAnswer('BRIDGE_UNREACHABLE'), (stub) => {
-      const handler = handlerFor(stub);
-      return Promise.all([
-        handler(TURN_ON as unknown as Directive),
-        handler(TURN_ON as unknown as Directive),
-      ]);
-    })) as ErrorReply[];
+    const replies = (await withStub(
+      earlyAnswer('BRIDGE_UNREACHABLE'),
+      (stub) => {
+        const handler = handlerFor(stub);
+        return Promise.all([
+          handler(TURN_ON as unknown as Directive),
+          handler(TURN_ON as unknown as Directive),
+        ]);
+      },
+    )) as ErrorReply[];
     expect(replies[0]?.event.header.messageId).not.toBe(
       replies[1]?.event.header.messageId,
     );
@@ -190,10 +193,13 @@ describe('X-Relay-Start', () => {
     ['ReportState', REPORT_STATE, WEB_STATE_PROPERTIES],
     ['AcceptGrant', ACCEPT_GRANT, {}],
   ])('is sent with commands only, not %s', async (_name, directive, body) => {
-    const sent = await withStub({ kind: 'reply', status: 200, body }, async (stub) => {
-      await handlerFor(stub)(directive as unknown as Directive);
-      return stub.headers[0];
-    });
+    const sent = await withStub(
+      { kind: 'reply', status: 200, body },
+      async (stub) => {
+        await handlerFor(stub)(directive as unknown as Directive);
+        return stub.headers[0];
+      },
+    );
     expect(sent).toBeDefined();
     expect(sent).not.toHaveProperty('x-relay-start');
   });

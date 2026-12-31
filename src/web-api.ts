@@ -118,8 +118,7 @@ function headersFor(request: WebApiRequest, body: string | undefined) {
 
 /** One attempt: an answer, or why there was none. */
 type Attempt =
-  | WebApiResult
-  | { readonly kind: 'stale-connection'; readonly retried?: true };
+  WebApiResult | { readonly kind: 'stale-connection'; readonly retried?: true };
 
 const STALE_CONNECTION_CODES: ReadonlySet<string> = new Set([
   'ECONNRESET',
@@ -207,12 +206,15 @@ function attempt(
     outgoing.on('response', (response) => {
       hasResponse = true;
       const reused = outgoing.reusedSocket;
-      readResponse(response).then((result) => {
-        settle(reused ? { ...result, reused: true } : result);
-      }, () => {
-        settle({ kind: 'failed', reason: 'network' });
-        outgoing.destroy();
-      });
+      readResponse(response).then(
+        (result) => {
+          settle(reused ? { ...result, reused: true } : result);
+        },
+        () => {
+          settle({ kind: 'failed', reason: 'network' });
+          outgoing.destroy();
+        },
+      );
     });
     outgoing.on('error', (error) => {
       settle(

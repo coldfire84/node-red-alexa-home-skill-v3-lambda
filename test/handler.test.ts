@@ -104,7 +104,13 @@ describe('logging', () => {
     [{ outcome: 'rejected' }, 'error'],
   ] as const)('logs %j at level %s', (fields, level) => {
     expect(
-      levelOf({ namespace: 'Alexa', name: 'ReportState', route: 'report-state', totalMs: 1, ...fields }),
+      levelOf({
+        namespace: 'Alexa',
+        name: 'ReportState',
+        route: 'report-state',
+        totalMs: 1,
+        ...fields,
+      }),
     ).toBe(level);
   });
 

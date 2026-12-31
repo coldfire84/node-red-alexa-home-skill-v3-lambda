@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+package-lock.json
+# Kept exactly as published or deployed.
+vendor/
+legacy/
