@@ -25,7 +25,7 @@ import {
   errorResponse,
   stateReport,
 } from './responses.js';
-import { routeOf, type Route } from './routes.js';
+import { isKnownDirective, routeOf, type Route } from './routes.js';
 import {
   createKeepAliveAgent,
   createWebApi,
@@ -368,8 +368,6 @@ export function createHandler(dependencies: HandlerDependencies): AlexaHandler {
     const header = headerOf(event);
     if (header === undefined || !canCorrelate(header)) {
       log({
-        namespace: '',
-        name: '',
         route: 'none',
         totalMs: Math.round(now() - started),
         outcome: 'rejected',
@@ -378,7 +376,10 @@ export function createHandler(dependencies: HandlerDependencies): AlexaHandler {
         'The event is not an Alexa directive this function can answer: it needs a version 3 directive.header with a messageId, a namespace and a name, and a correlationToken for a command or ReportState',
       );
     }
-    const { namespace, name } = header;
+    // Only a known directive's name is logged: any other came from the event.
+    const named = isKnownDirective(header)
+      ? { namespace: header.namespace, name: header.name }
+      : {};
     const route = routeFor(header, event);
     let web: Pick<LogEntry, 'web' | 'webMs' | 'reused' | 'retried'> = {};
     const timedWebApi: RouteWebApi = async (request) => {
@@ -397,8 +398,7 @@ export function createHandler(dependencies: HandlerDependencies): AlexaHandler {
     };
     const finish = (outcome: LogEntry['outcome']): void => {
       log({
-        namespace,
-        name,
+        ...named,
         route,
         ...web,
         totalMs: Math.round(now() - started),

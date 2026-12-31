@@ -1,10 +1,13 @@
 /**
  * One structured log line per directive, with the time spent waiting for the
- * web API. Entries never hold tokens, directive payloads or response bodies.
+ * web API. Entries never hold tokens, directive payloads, response bodies
+ * or any text from the event other than a known directive name.
  */
 export interface LogEntry {
-  readonly namespace: string;
-  readonly name: string;
+  /** Only for a directive Alexa sends (routes.ts, isKnownDirective). */
+  readonly namespace?: string;
+  readonly name?: string;
+  /** A fixed label: the route, or none for a rejected event. */
   readonly route: string;
   /** The web API's status code, or why there was none. */
   readonly web?: number | 'timeout' | 'network';

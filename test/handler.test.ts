@@ -12,6 +12,7 @@ import {
   TURN_ON,
   UNKNOWN_DISCOVERY,
   WEB_STATE_PROPERTIES,
+  webCommandResponse,
 } from './directives.js';
 import { invokeRewrite } from './harness.js';
 import { startWebStub, type WebBehaviour } from './web-stub.js';
@@ -61,14 +62,33 @@ describe('logging', () => {
 
   it('logs a directive answered without the web API', async () => {
     const [entry] = await logsFor(UNKNOWN_DISCOVERY, { kind: 'hang' });
+    // Not a directive Alexa sends: its name is not logged.
     expect(entry).toEqual({
-      namespace: 'Alexa.Discovery',
-      name: 'Unknown',
       route: 'unsupported',
       totalMs: expect.any(Number) as unknown,
       outcome: 'replied',
     });
   });
+
+  it.each([
+    ['in a forwarded namespace', 'Alexa.PowerController', 'test-secret-name'],
+    ['in an unknown namespace', 'test-secret-namespace', 'TurnOn'],
+  ])(
+    'logs only the route for a directive name Alexa does not send: %s',
+    async (_name, namespace, name) => {
+      const directive = structuredClone(TURN_ON);
+      Object.assign(directive.directive.header, { namespace, name });
+      const entries = await logsFor(directive, {
+        kind: 'reply',
+        status: 200,
+        body: webCommandResponse(TURN_ON),
+      });
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).not.toHaveProperty('namespace');
+      expect(entries[0]).not.toHaveProperty('name');
+      expect(JSON.stringify(entries)).not.toContain('test-secret');
+    },
+  );
 
   it('logs a directive the handler could not answer', async () => {
     const broken = {

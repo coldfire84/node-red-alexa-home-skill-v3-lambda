@@ -67,14 +67,14 @@ describe('loadConfig', () => {
     (name) => {
       it.each(['0', '-5', '1.5', 'abc', '1e400'])('rejects %j', (value) => {
         expect(() => loadConfig({ ...HOST, [name]: value })).toThrow(
-          `${name} must be a positive whole number of milliseconds; got "${value}"`,
+          `${name} must be a positive whole number of milliseconds`,
         );
       });
 
       it('rejects a budget that leaves no time to reply', () => {
         const value = String(MAX_BUDGET_MS + 1);
         expect(() => loadConfig({ ...HOST, [name]: value })).toThrow(
-          `${name} must be at most 5500 ms, to reply before the 6000 ms function timeout; got "${value}"`,
+          `${name} must be at most 5500 ms, to reply before the 6000 ms function timeout`,
         );
       });
     },
@@ -101,7 +101,23 @@ describe('loadConfig', () => {
     'web.example?x=1',
   ])('rejects the host %j', (value) => {
     expect(() => loadConfig({ WEB_API_HOSTNAME: value })).toThrow(
-      `WEB_API_HOSTNAME must be a host name, optionally with :port, and nothing else; got "${value}"`,
+      'WEB_API_HOSTNAME must be a host name, optionally with :port, and nothing else',
+    );
+  });
+
+  it('does not quote a rejected value in its error', () => {
+    const secret = 'web.example/test-secret-value';
+    expect(() => loadConfig({ WEB_API_HOSTNAME: secret })).toThrow(
+      expect.not.objectContaining({
+        message: expect.stringContaining('test-secret-value') as unknown,
+      }) as Error,
+    );
+    expect(() =>
+      loadConfig({ ...HOST, WEB_API_TIMEOUT_MS: 'test-secret-value' }),
+    ).toThrow(
+      expect.not.objectContaining({
+        message: expect.stringContaining('test-secret-value') as unknown,
+      }) as Error,
     );
   });
 

@@ -51,13 +51,11 @@ function budget(
   }
   const parsed = Number(value);
   if (!Number.isSafeInteger(parsed) || parsed <= 0) {
-    throw new Error(
-      `${name} must be a positive whole number of milliseconds; got "${value}"`,
-    );
+    throw new Error(`${name} must be a positive whole number of milliseconds`);
   }
   if (parsed > MAX_BUDGET_MS) {
     throw new Error(
-      `${name} must be at most ${String(MAX_BUDGET_MS)} ms, to reply before the ${String(FUNCTION_TIMEOUT_MS)} ms function timeout; got "${value}"`,
+      `${name} must be at most ${String(MAX_BUDGET_MS)} ms, to reply before the ${String(FUNCTION_TIMEOUT_MS)} ms function timeout`,
     );
   }
   return parsed;
@@ -72,8 +70,10 @@ function checkedHostname(value: string): string {
   const match = HOST_AND_PORT.exec(value);
   const port = match?.[1] === undefined ? undefined : Number(match[1]);
   if (match === null || (port !== undefined && (port < 1 || port > MAX_PORT))) {
+    // The value is not quoted: a credential pasted here by mistake would
+    // otherwise reach the logs.
     throw new Error(
-      `WEB_API_HOSTNAME must be a host name, optionally with :port, and nothing else; got "${value}"`,
+      'WEB_API_HOSTNAME must be a host name, optionally with :port, and nothing else',
     );
   }
   return value;

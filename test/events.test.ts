@@ -86,8 +86,6 @@ describe('an event that is not an Alexa directive', () => {
       ).rejects.toThrow('The event is not an Alexa directive');
       expect(entries).toEqual([
         {
-          namespace: '',
-          name: '',
           route: 'none',
           totalMs: expect.any(Number) as unknown,
           outcome: 'rejected',
