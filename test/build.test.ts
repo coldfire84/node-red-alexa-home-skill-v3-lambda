@@ -113,7 +113,7 @@ describe('the deployment package', () => {
           pathToFileURL(path.join(directory, 'index.mjs')).href
         )) as { handler: (event: unknown) => Promise<unknown> };
         const log = vi
-          .spyOn(console, 'log')
+          .spyOn(console, 'info')
           .mockImplementation(() => undefined);
         const reply = await entry.handler(REPORT_STATE);
         log.mockRestore();

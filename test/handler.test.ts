@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Directive } from '../src/directive.js';
 import { createHandler } from '../src/handler.js';
 import type { LogEntry } from '../src/log.js';
-import { consoleLogger } from '../src/log.js';
+import { consoleLogger, levelOf } from '../src/log.js';
 import { createKeepAliveAgent } from '../src/web-api.js';
 
 import {
@@ -46,6 +46,8 @@ describe('logging', () => {
         route: 'report-state',
         web: 200,
         webMs: expect.any(Number) as unknown,
+        reused: false,
+        retried: false,
         totalMs: expect.any(Number) as unknown,
         outcome: 'replied',
       },
@@ -91,8 +93,23 @@ describe('logging', () => {
     expect(JSON.stringify(lines)).not.toContain(ACCESS_TOKEN);
   });
 
+  it.each([
+    [{ outcome: 'replied', web: 200 }, 'info'],
+    [{ outcome: 'replied', web: 404 }, 'info'],
+    [{ outcome: 'replied' }, 'info'],
+    [{ outcome: 'replied', web: 503 }, 'warn'],
+    [{ outcome: 'replied', web: 'timeout' }, 'warn'],
+    [{ outcome: 'replied', web: 'network' }, 'warn'],
+    [{ outcome: 'threw' }, 'error'],
+    [{ outcome: 'rejected' }, 'error'],
+  ] as const)('logs %j at level %s', (fields, level) => {
+    expect(
+      levelOf({ namespace: 'Alexa', name: 'ReportState', route: 'report-state', totalMs: 1, ...fields }),
+    ).toBe(level);
+  });
+
   it('writes JSON lines to the console by default', () => {
-    const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const spy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     consoleLogger({
       namespace: 'Alexa',
       name: 'ReportState',

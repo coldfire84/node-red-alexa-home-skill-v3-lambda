@@ -72,9 +72,15 @@ afterEach(async () => {
 describe('connection reuse', () => {
   it('sends calls in one environment over one TLS connection', async () => {
     const { stub, webApi } = await setUp(OK);
+    const results = [];
     for (const request of [GET, POST, GET]) {
-      await expect(webApi(request)).resolves.toMatchObject({ status: 200 });
+      results.push(await webApi(request));
     }
+    expect(results.map((result) => result.reused)).toEqual([
+      undefined,
+      true,
+      true,
+    ]);
     expect(stub.connections()).toBe(1);
   });
 
@@ -93,7 +99,9 @@ describe('a reused connection closed by the server', () => {
   it('repeats a request that is safe to repeat, once, on a new connection', async () => {
     const { stub, webApi } = await setUp(CLOSES_REUSED);
     await webApi(GET);
-    await expect(webApi(GET)).resolves.toMatchObject({ status: 200 });
+    const result = await webApi(GET);
+    expect(result).toMatchObject({ status: 200, retried: true });
+    expect(result).not.toHaveProperty('reused');
     expect(stub.requests).toHaveLength(3);
     expect(stub.connections()).toBe(2);
   });
@@ -104,6 +112,7 @@ describe('a reused connection closed by the server', () => {
     await expect(webApi(POST)).resolves.toEqual({
       kind: 'failed',
       reason: 'network',
+      reused: true,
     });
     expect(stub.requests).toHaveLength(2);
   });
@@ -119,6 +128,7 @@ describe('a reused connection closed by the server', () => {
     await expect(webApi(GET)).resolves.toEqual({
       kind: 'failed',
       reason: 'timeout',
+      reused: true,
     });
     expect(stub.requests).toHaveLength(2);
   });

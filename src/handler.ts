@@ -270,7 +270,7 @@ export function createHandler(dependencies: HandlerDependencies): AlexaHandler {
     }
     const { namespace, name } = header;
     const route = routeFor(header, event);
-    let web: Pick<LogEntry, 'web' | 'webMs'> = {};
+    let web: Pick<LogEntry, 'web' | 'webMs' | 'reused' | 'retried'> = {};
     const timedWebApi: RouteWebApi = async (request) => {
       const sent = now();
       const result = await callWebApi({
@@ -280,6 +280,8 @@ export function createHandler(dependencies: HandlerDependencies): AlexaHandler {
       web = {
         web: result.kind === 'response' ? result.status : result.reason,
         webMs: Math.round(now() - sent),
+        reused: result.reused === true,
+        retried: result.retried === true,
       };
       return result;
     };

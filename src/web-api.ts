@@ -18,11 +18,17 @@ export type WebApiResult =
       readonly status: number;
       /** Parsed JSON, or the raw text when the body is not JSON. */
       readonly body: unknown;
+      /** The answer came over a connection kept from an earlier call. */
+      readonly reused?: true;
+      /** The request was sent again after a reused connection closed. */
+      readonly retried?: true;
     }
   | {
       readonly kind: 'failed';
       /** No answer within the timeout, or no connection at all. */
       readonly reason: 'timeout' | 'network';
+      readonly reused?: true;
+      readonly retried?: true;
     };
 
 export interface WebApiRequest {
@@ -111,7 +117,9 @@ function headersFor(request: WebApiRequest, body: string | undefined) {
 }
 
 /** One attempt: an answer, or why there was none. */
-type Attempt = WebApiResult | { readonly kind: 'stale-connection' };
+type Attempt =
+  | WebApiResult
+  | { readonly kind: 'stale-connection'; readonly retried?: true };
 
 const STALE_CONNECTION_CODES: ReadonlySet<string> = new Set([
   'ECONNRESET',
@@ -198,7 +206,10 @@ function attempt(
     let hasResponse = false;
     outgoing.on('response', (response) => {
       hasResponse = true;
-      readResponse(response).then(settle, () => {
+      const reused = outgoing.reusedSocket;
+      readResponse(response).then((result) => {
+        settle(reused ? { ...result, reused: true } : result);
+      }, () => {
         settle({ kind: 'failed', reason: 'network' });
         outgoing.destroy();
       });
@@ -243,11 +254,16 @@ export function createWebApi(options: WebApiOptions): WebApi {
       const timeLeftMs = request.timeoutMs - (now() - started);
       result =
         timeLeftMs > 0
-          ? await attempt(target, request, timeLeftMs)
-          : { kind: 'failed', reason: 'timeout' };
+          ? { ...(await attempt(target, request, timeLeftMs)), retried: true }
+          : { kind: 'failed', reason: 'timeout', reused: true };
     }
     if (result.kind === 'stale-connection') {
-      return { kind: 'failed', reason: 'network' };
+      return {
+        kind: 'failed',
+        reason: 'network',
+        reused: true,
+        ...(result.retried === true ? { retried: true } : {}),
+      };
     }
     if (result.kind === 'response') {
       lastAnswerAt = now();
