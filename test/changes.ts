@@ -162,8 +162,13 @@ function invalidDirectiveWithoutEndpoint(scenario: Scenario): Outcome {
   };
 }
 
-/** The deployed HTTP timeout; later answers count as no answer. */
+/**
+ * The HTTP budgets; later answers count as no answer. Production waits
+ * 1500 ms for every call; Discover now has its own, longer budget, and no
+ * scenario answers between the two.
+ */
 const HTTP_TIMEOUT_MS = 1500;
+const DISCOVER_TIMEOUT_MS = 5000;
 
 /** How the web API answered: a status, or no usable answer at all. */
 type WebAnswer =
@@ -172,7 +177,9 @@ type WebAnswer =
 
 function webAnswer(scenario: Scenario): WebAnswer {
   const { web } = scenario;
-  if (web.kind !== 'reply' || (web.delayMs ?? 0) > HTTP_TIMEOUT_MS) {
+  const budget =
+    scenario.kind === 'discover' ? DISCOVER_TIMEOUT_MS : HTTP_TIMEOUT_MS;
+  if (web.kind !== 'reply' || (web.delayMs ?? 0) > budget) {
     return { kind: 'unreachable' };
   }
   return web.redirect === true

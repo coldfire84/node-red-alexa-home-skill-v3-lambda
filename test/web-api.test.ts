@@ -22,6 +22,7 @@ const GET: WebApiRequest = {
   path: '/api/v1/devices',
   token: 'token',
   isSafeToRepeat: true,
+  timeoutMs: TIMEOUT_MS,
 };
 
 const POST: WebApiRequest = {
@@ -30,6 +31,7 @@ const POST: WebApiRequest = {
   token: 'token',
   body: { directive: {} },
   isSafeToRepeat: false,
+  timeoutMs: TIMEOUT_MS,
 };
 
 const OK: WebBehaviour = { kind: 'reply', status: 200, body: [] };
@@ -46,12 +48,16 @@ async function setUp(
   const stub = await startWebStub(behaviour);
   const agent = createKeepAliveAgent();
   opened.push({ stub, agent });
-  const webApi = createWebApi({
+  const callWebApi = createWebApi({
     hostname: stub.hostname,
-    timeoutMs: options.timeoutMs ?? TIMEOUT_MS,
     agent,
     ...(options.now === undefined ? {} : { now: options.now }),
   });
+  const webApi: WebApi = (request) =>
+    callWebApi({
+      ...request,
+      timeoutMs: options.timeoutMs ?? request.timeoutMs,
+    });
   return { stub, agent, webApi };
 }
 
@@ -126,7 +132,11 @@ describe('a reused connection closed by the server', () => {
     const agent = createKeepAliveAgent();
     opened.push({ stub, agent });
     const handler = createHandler({
-      config: { webApiHostname: stub.hostname, webApiTimeoutMs: TIMEOUT_MS },
+      config: {
+        webApiHostname: stub.hostname,
+        webApiTimeoutMs: TIMEOUT_MS,
+        discoverTimeoutMs: TIMEOUT_MS,
+      },
       agent,
       log: () => undefined,
     });
@@ -146,6 +156,15 @@ describe('timeout', () => {
       reason: 'timeout',
     });
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('sends nothing when no time is left', async () => {
+    const { stub, webApi } = await setUp(OK, { timeoutMs: 0 });
+    await expect(webApi(POST)).resolves.toEqual({
+      kind: 'failed',
+      reason: 'timeout',
+    });
+    expect(stub.requests).toHaveLength(0);
   });
 
   it('reports an answer cut off part-way as a network failure', async () => {

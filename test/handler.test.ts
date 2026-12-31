@@ -129,7 +129,11 @@ describe('web API timeout', () => {
     const entries: LogEntry[] = [];
     try {
       const handler = createHandler({
-        config: { webApiHostname: stub.hostname, webApiTimeoutMs: 100 },
+        config: {
+          webApiHostname: stub.hostname,
+          webApiTimeoutMs: 100,
+          discoverTimeoutMs: 100,
+        },
         log: (entry) => entries.push(entry),
       });
       const started = performance.now();
@@ -151,7 +155,11 @@ describe('web API timeout', () => {
     const createConnection = vi.spyOn(agent, 'createConnection');
     try {
       const handler = createHandler({
-        config: { webApiHostname: stub.hostname, webApiTimeoutMs: 1000 },
+        config: {
+          webApiHostname: stub.hostname,
+          webApiTimeoutMs: 1000,
+          discoverTimeoutMs: 1000,
+        },
         agent,
         log: () => undefined,
       });

@@ -39,13 +39,16 @@ export interface WebApiRequest {
    * may already have been delivered, so it is never repeated.
    */
   readonly isSafeToRepeat: boolean;
+  /**
+   * The time budget for the whole call, including a repeat after a closed
+   * connection. With no time left the request is not sent.
+   */
+  readonly timeoutMs: number;
 }
 
 export interface WebApiOptions {
   /** host or host:port */
   readonly hostname: string;
-  /** The whole call, including a repeat after a closed connection. */
-  readonly timeoutMs: number;
   readonly agent: Agent;
   readonly now?: () => number;
 }
@@ -206,15 +209,18 @@ export function createWebApi(options: WebApiOptions): WebApi {
   const now = options.now ?? (() => performance.now());
   let lastAnswerAt = Number.NEGATIVE_INFINITY;
   return async (request) => {
+    if (request.timeoutMs <= 0) {
+      return { kind: 'failed', reason: 'timeout' };
+    }
     const started = now();
     if (started - lastAnswerAt > KEEP_ALIVE_IDLE_MS) {
       // The environment may have been frozen with an idle connection that
       // the network has since closed; don't reuse it.
       dropIdleConnections(options.agent);
     }
-    let result = await attempt(target, request, options.timeoutMs);
+    let result = await attempt(target, request, request.timeoutMs);
     if (result.kind === 'stale-connection' && request.isSafeToRepeat) {
-      const timeLeftMs = options.timeoutMs - (now() - started);
+      const timeLeftMs = request.timeoutMs - (now() - started);
       result =
         timeLeftMs > 0
           ? await attempt(target, request, timeLeftMs)

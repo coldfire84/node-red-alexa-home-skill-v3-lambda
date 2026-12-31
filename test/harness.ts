@@ -1,4 +1,7 @@
-import { DEFAULT_WEB_API_TIMEOUT_MS } from '../src/config.js';
+import {
+  DEFAULT_DISCOVER_TIMEOUT_MS,
+  DEFAULT_WEB_API_TIMEOUT_MS,
+} from '../src/config.js';
 import type { Directive } from '../src/directive.js';
 import { createHandler } from '../src/handler.js';
 import type { Logger } from '../src/log.js';
@@ -51,7 +54,7 @@ export async function warmUp(invoke: Invoke): Promise<void> {
   }
 }
 
-/** Invokes the TypeScript handler with the default timeout. */
+/** Invokes the TypeScript handler with the default budgets. */
 export function invokeRewrite(
   event: unknown,
   hostname: string,
@@ -61,6 +64,7 @@ export function invokeRewrite(
     config: {
       webApiHostname: hostname,
       webApiTimeoutMs: DEFAULT_WEB_API_TIMEOUT_MS,
+      discoverTimeoutMs: DEFAULT_DISCOVER_TIMEOUT_MS,
     },
     log,
   });

@@ -23,13 +23,20 @@ import type { Agent } from 'node:https';
 import {
   createKeepAliveAgent,
   createWebApi,
-  type WebApi,
   type WebApiRequest,
   type WebApiResult,
 } from './web-api.js';
-import type { LambdaConfig } from './config.js';
+import { REPLY_MARGIN_MS, type LambdaConfig } from './config.js';
 
-export type AlexaHandler = (event: Directive) => Promise<unknown>;
+/** The part of the Lambda context object the handler reads. */
+export interface InvocationContext {
+  getRemainingTimeInMillis(): number;
+}
+
+export type AlexaHandler = (
+  event: Directive,
+  context?: InvocationContext,
+) => Promise<unknown>;
 
 export interface HandlerDependencies {
   readonly config: LambdaConfig;
@@ -78,7 +85,15 @@ function okBody(
     : undefined;
 }
 
-type RouteHandler = (directive: Directive, webApi: WebApi) => Promise<unknown>;
+/** The web API as a route calls it; the handler sets the time budget. */
+type RouteWebApi = (
+  request: Omit<WebApiRequest, 'timeoutMs'>,
+) => Promise<WebApiResult>;
+
+type RouteHandler = (
+  directive: Directive,
+  webApi: RouteWebApi,
+) => Promise<unknown>;
 
 const ROUTES: Readonly<Record<Route, RouteHandler>> = {
   'accept-grant': async (directive, webApi) => {
@@ -134,26 +149,50 @@ const ROUTES: Readonly<Record<Route, RouteHandler>> = {
 };
 
 /**
+ * The time budget for a web API call: the route's own budget, cut short so
+ * that REPLY_MARGIN_MS is left before the function timeout.
+ */
+function budgetFor(
+  route: Route,
+  config: LambdaConfig,
+  context: InvocationContext | undefined,
+): number {
+  const routeBudget =
+    route === 'discover' ? config.discoverTimeoutMs : config.webApiTimeoutMs;
+  if (context === undefined) {
+    return routeBudget;
+  }
+  return Math.min(
+    routeBudget,
+    context.getRemainingTimeInMillis() - REPLY_MARGIN_MS,
+  );
+}
+
+/**
  * Builds the Lambda handler: it routes each directive, calls the web API
- * where needed, and logs one line per directive.
+ * where needed with the budget for its request type, and logs one line per
+ * directive.
  */
 export function createHandler(dependencies: HandlerDependencies): AlexaHandler {
   const log = dependencies.log ?? consoleLogger;
   const now = dependencies.now ?? (() => performance.now());
+  const { config } = dependencies;
   const callWebApi = createWebApi({
-    hostname: dependencies.config.webApiHostname,
-    timeoutMs: dependencies.config.webApiTimeoutMs,
+    hostname: config.webApiHostname,
     agent: dependencies.agent ?? createKeepAliveAgent(),
     now,
   });
-  return async (event) => {
+  return async (event, context) => {
     const started = now();
     const { namespace, name } = event.directive.header;
     const route = routeOf(event.directive.header);
     let web: Pick<LogEntry, 'web' | 'webMs'> = {};
-    const timedWebApi: WebApi = async (request: WebApiRequest) => {
+    const timedWebApi: RouteWebApi = async (request) => {
       const sent = now();
-      const result = await callWebApi(request);
+      const result = await callWebApi({
+        ...request,
+        timeoutMs: budgetFor(route, config, context),
+      });
       web = {
         web: result.kind === 'response' ? result.status : result.reason,
         webMs: Math.round(now() - sent),
