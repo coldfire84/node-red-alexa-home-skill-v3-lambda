@@ -62,11 +62,16 @@ When the web API does not answer with a 200, the reply is an Alexa
 | 503 to a command, body `{"error":"SERVICE"}`            | `INTERNAL_ERROR`                   |
 | 503 to a command, body `{"error":"BRIDGE_UNREACHABLE"}` | `BRIDGE_UNREACHABLE`               |
 | Any other 503                                           | `ENDPOINT_UNREACHABLE`             |
-| 504, no answer in time, or no connection                | `BRIDGE_UNREACHABLE`               |
+| 504, no answer in time, or no connection                | `ENDPOINT_UNREACHABLE`             |
 | Anything else, or a 200 with an unexpected body         | `INTERNAL_ERROR`                   |
 
-Discover allows fewer error types, so for Discover a 401 is
-`INVALID_AUTHORIZATION_CREDENTIAL`, a 504 or no answer is
+With no answer the function cannot tell whether Node-RED is offline or
+only the device's nodes are disabled, so it answers `ENDPOINT_UNREACHABLE`,
+which Alexa reads as the device not responding. `BRIDGE_UNREACHABLE` is
+only sent when the web API says Node-RED is offline.
+
+Discover allows fewer error types, and not `ENDPOINT_UNREACHABLE`, so
+for Discover a 401 is `INVALID_AUTHORIZATION_CREDENTIAL`, a 504 or no answer is
 `BRIDGE_UNREACHABLE` and anything else is `INTERNAL_ERROR`. A failed
 AcceptGrant is answered `ACCEPT_GRANT_FAILED`.
 
