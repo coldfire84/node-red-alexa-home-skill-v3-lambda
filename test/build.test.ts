@@ -53,7 +53,7 @@ describe('the deployment package', () => {
   beforeAll(async () => {
     const directory = outDirectory();
     report = await buildLambda(directory);
-    zip = readFileSync(path.join(directory, 'lambda.zip'));
+    zip = readFileSync(path.join(directory, report.zipName));
   }, BUILD_TIMEOUT_MS);
 
   afterAll(() => {
@@ -125,6 +125,22 @@ describe('the deployment package', () => {
     },
     BUILD_TIMEOUT_MS,
   );
+
+  it('is named after the package version, with its checksum beside it', () => {
+    const { version } = JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+    ) as { version: string };
+    expect(report.version).toBe(version);
+    expect(report.zipName).toBe(
+      `node-red-alexa-home-skill-v3-lambda-${version}.zip`,
+    );
+    expect(
+      readFileSync(
+        path.join(directories[0] ?? '', `${report.zipName}.sha256`),
+        'utf8',
+      ),
+    ).toBe(`${report.zipSha256}  ${report.zipName}\n`);
+  });
 
   it('summarises the sizes for the CI job summary', () => {
     const summary = formatSizeReport(report);

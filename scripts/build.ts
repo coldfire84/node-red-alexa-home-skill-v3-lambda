@@ -1,7 +1,8 @@
 /**
  * Builds the Lambda deployment package: src/index.ts bundled into one ES
  * module (dist/index.mjs, handler "index.handler") and zipped into
- * dist/lambda.zip, with a size report. The package has no dependencies and
+ * dist/node-red-alexa-home-skill-v3-lambda-<version>.zip, with its SHA-256
+ * in <zip>.sha256 (sha256sum format) and a size report. The package has no dependencies and
  * no native code, so the same zip runs on arm64 and x86_64; it is built for
  * the nodejs26.x runtime on arm64. The build is reproducible: the same
  * source gives a byte-identical zip. It makes no AWS calls.
@@ -9,7 +10,7 @@
  * Usage: npm run build
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
@@ -22,9 +23,24 @@ export const LAMBDA_RUNTIME = 'nodejs26.x';
 export const LAMBDA_ARCHITECTURE = 'arm64';
 export const LAMBDA_HANDLER = 'index.handler';
 const BUNDLE_NAME = 'index.mjs';
-const ZIP_NAME = 'lambda.zip';
+const PACKAGE_NAME = 'node-red-alexa-home-skill-v3-lambda';
+
+/** The version in package.json, which names the zip. */
+export function packageVersion(): string {
+  const { version } = JSON.parse(
+    readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'),
+  ) as { version: string };
+  return version;
+}
+
+/** The zip's file name for a version. */
+export function zipName(version: string): string {
+  return `${PACKAGE_NAME}-${version}.zip`;
+}
 
 export interface SizeReport {
+  readonly version: string;
+  readonly zipName: string;
   readonly runtime: string;
   readonly architecture: string;
   readonly handler: string;
@@ -184,23 +200,35 @@ async function bundle(): Promise<Buffer> {
   return Buffer.from(output.contents);
 }
 
-/** Writes dist/index.mjs, dist/lambda.zip and dist/size-report.json. */
+/**
+ * Writes dist/index.mjs, the versioned zip, its .sha256 file and
+ * dist/size-report.json.
+ */
 export async function buildLambda(
   outDirectory = path.join(PACKAGE_ROOT, 'dist'),
 ): Promise<SizeReport> {
   const code = await bundle();
   const zip = zipFiles([{ name: BUNDLE_NAME, content: code }]);
+  const version = packageVersion();
+  const name = zipName(version);
+  const sha256 = createHash('sha256').update(zip).digest('hex');
   mkdirSync(outDirectory, { recursive: true });
   writeFileSync(path.join(outDirectory, BUNDLE_NAME), code);
-  writeFileSync(path.join(outDirectory, ZIP_NAME), zip);
+  writeFileSync(path.join(outDirectory, name), zip);
+  writeFileSync(
+    path.join(outDirectory, `${name}.sha256`),
+    `${sha256}  ${name}\n`,
+  );
   const report: SizeReport = {
+    version,
+    zipName: name,
     runtime: LAMBDA_RUNTIME,
     architecture: LAMBDA_ARCHITECTURE,
     handler: LAMBDA_HANDLER,
     files: [BUNDLE_NAME],
     bundleBytes: code.length,
     zipBytes: zip.length,
-    zipSha256: createHash('sha256').update(zip).digest('hex'),
+    zipSha256: sha256,
   };
   writeFileSync(
     path.join(outDirectory, 'size-report.json'),
@@ -220,11 +248,12 @@ export function formatSizeReport(report: SizeReport): string {
     '',
     '| | |',
     '| --- | --- |',
+    `| Zip | \`${report.zipName}\` |`,
     `| Runtime | \`${report.runtime}\`, ${report.architecture} |`,
     `| Handler | \`${report.handler}\` |`,
     `| Files | ${report.files.join(', ')} |`,
     `| Bundle | ${kib(report.bundleBytes)} |`,
-    `| Zip | ${kib(report.zipBytes)} |`,
+    `| Zip size | ${kib(report.zipBytes)} |`,
     `| Zip SHA-256 | \`${report.zipSha256}\` |`,
     '',
   ].join('\n');
