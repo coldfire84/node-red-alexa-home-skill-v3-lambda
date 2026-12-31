@@ -6,6 +6,7 @@ import {
   type Directive,
 } from './directive.js';
 import {
+  INVALID_AUTHORIZATION_CREDENTIAL,
   INVALID_DIRECTIVE,
   commandErrorFor,
   discoveryErrorFor,
@@ -88,6 +89,14 @@ function okBody(
     : undefined;
 }
 
+/**
+ * Whether the directive carries an access token. Without one the web API
+ * can only refuse the request, so it is not sent.
+ */
+function hasToken(token: string): boolean {
+  return token.trim() !== '';
+}
+
 /** The web API as a route calls it; the handler sets the time budget. */
 type RouteWebApi = (
   request: Omit<WebApiRequest, 'timeoutMs'>,
@@ -105,10 +114,14 @@ type RouteHandler = (
 
 const ROUTES: Readonly<Record<Route, RouteHandler>> = {
   'accept-grant': async (directive, webApi) => {
+    const token = granteeToken(directive);
+    if (!hasToken(token)) {
+      return acceptGrantError();
+    }
     const result = await webApi({
       method: 'POST',
       path: '/api/v1/authorization',
-      token: granteeToken(directive),
+      token,
       body: directive,
       isSafeToRepeat: false,
     });
@@ -116,10 +129,14 @@ const ROUTES: Readonly<Record<Route, RouteHandler>> = {
     return ok === undefined ? acceptGrantError() : ok.body;
   },
   discover: async (directive, webApi) => {
+    const token = discoveryToken(directive);
+    if (!hasToken(token)) {
+      return errorResponse(directive, INVALID_AUTHORIZATION_CREDENTIAL);
+    }
     const result = await webApi({
       method: 'GET',
       path: '/api/v1/devices',
-      token: discoveryToken(directive),
+      token,
       isSafeToRepeat: true,
     });
     const ok = okBody(result, Array.isArray);
@@ -128,10 +145,14 @@ const ROUTES: Readonly<Record<Route, RouteHandler>> = {
       : discoverResponse(directive, ok.body);
   },
   command: async (directive, webApi, startedAtMs) => {
+    const token = endpointToken(directive);
+    if (!hasToken(token)) {
+      return errorResponse(directive, INVALID_AUTHORIZATION_CREDENTIAL);
+    }
     const result = await webApi({
       method: 'POST',
       path: '/api/v1/command2',
-      token: endpointToken(directive),
+      token,
       body: directive,
       // When the handler started, so the web API can time the hop from
       // here to it. The web API does not need it to answer.
@@ -144,10 +165,14 @@ const ROUTES: Readonly<Record<Route, RouteHandler>> = {
       : ok.body;
   },
   'report-state': async (directive, webApi) => {
+    const token = endpointToken(directive);
+    if (!hasToken(token)) {
+      return errorResponse(directive, INVALID_AUTHORIZATION_CREDENTIAL);
+    }
     const result = await webApi({
       method: 'GET',
       path: `/api/v1/getstate/${endpointOf(directive).endpointId}`,
-      token: endpointToken(directive),
+      token,
       isSafeToRepeat: true,
     });
     const ok = okBody(result, Array.isArray);
