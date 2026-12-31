@@ -1,0 +1,13 @@
+Node-RED Smart Home Control: Alexa skill Lambda
+Copyright 2018-2026 Chris Bradford
+
+This project began as a fork of node-red-alexa-home-skill-lambda by Ben
+Hardill (https://github.com/hardillb/node-red-alexa-home-skill-lambda),
+licensed under the Apache License, Version 2.0. Its history is kept in this
+repository.
+
+vendor/alexa-smarthome contains the Alexa Smart Home message schema:
+Copyright 2017 Amazon.com, Inc. or its affiliates. All Rights Reserved.
+It is licensed under the Amazon Software License 1.0, in
+vendor/alexa-smarthome/LICENSE.txt. The tests use it; it is not part of the
+deployment package.
