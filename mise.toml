@@ -1,0 +1,5 @@
+# Tools for local development and CI (jdx/mise-action reads this file).
+# Node.js follows the Lambda runtime's major version (nodejs26.x).
+[tools]
+node = "26.15.1"
+gitleaks = "8.30.1"
