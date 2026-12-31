@@ -26,12 +26,20 @@ arm64. The web API sees the same requests as before, apart from the new
 - A StateReport has its `payload` inside `event`, where Alexa expects it.
 - An unknown device is answered `NO_SUCH_ENDPOINT`, without the trailing
   tab and the wrongly named token field the old code had.
-- A directive without an access token, or a command or ReportState
-  without an endpoint, is answered at once without calling the web API.
-  Directives the function does not handle always get `INVALID_DIRECTIVE`,
-  never an empty answer or an invocation error.
-- One JSON log line per directive, at INFO, WARN or ERROR, with no tokens
-  or bodies.
+- A directive without a usable access token (missing, not text, or with
+  characters a header cannot carry), or a command or ReportState without
+  an endpoint, is answered at once without calling the web API.
+  Directives the function does not handle get `INVALID_DIRECTIVE`. An
+  event without a version 3 header, or a command or ReportState without
+  its `correlationToken`, is refused with one fixed error.
+- The web API's answers are checked before they reach Alexa: a command's
+  reply must belong to the directive, Discover needs endpoints with an
+  `endpointId`, ReportState properties with a namespace and a name.
+  Anything else is `INTERNAL_ERROR`.
+- AcceptGrant is answered with the function's own `AcceptGrant.Response`
+  when the web API accepts the grant.
+- One JSON log line per directive, at INFO, WARN or ERROR, with no tokens,
+  bodies, or names Alexa does not send.
 
 ### Hardening
 
@@ -42,6 +50,9 @@ arm64. The web API sees the same requests as before, apart from the new
 - `WEB_API_HOSTNAME` must be a host name with an optional port, checked
   when the function loads. Time limits are checked there too.
 - The endpoint ID is encoded in the ReportState path.
+- Configuration errors do not quote the rejected value.
+- Certificate checks on the web API connection are set explicitly.
+- CI scans for secrets before it installs or runs anything.
 
 ### Development
 

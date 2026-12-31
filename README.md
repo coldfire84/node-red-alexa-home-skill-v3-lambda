@@ -19,14 +19,33 @@ nodes.
 | ----------------------------------- | ---------------------------- | ---------------------------------------- |
 | `Alexa.Discovery` `Discover`        | `GET /api/v1/devices`        | `Discover.Response` with the device list |
 | `Alexa` `ReportState`               | `GET /api/v1/getstate/<id>`  | `StateReport` with the device's state    |
-| `Alexa.Authorization` `AcceptGrant` | `POST /api/v1/authorization` | The web API's `AcceptGrant.Response`     |
+| `Alexa.Authorization` `AcceptGrant` | `POST /api/v1/authorization` | `AcceptGrant.Response`, built here       |
 | A command, such as `TurnOn`         | `POST /api/v1/command2`      | The web API's `Alexa.Response`           |
 | Anything else                       | none                         | `ErrorResponse`, `INVALID_DIRECTIVE`     |
 
 Each call carries the user's access token from the directive as a bearer
-token. A directive without a token is answered at once, without a call.
-Commands also send `X-Relay-Start`, the time the function started in
-milliseconds since 1970, so the web API can time the hop from Lambda.
+token. A directive without a token, or with one that is not plain text
+fit for an HTTP header, is answered at once, without a call.
+
+### Checks
+
+The function stays a thin relay, but it checks what it relies on:
+
+- Before routing: the directive has a version 3 header with a
+  `messageId`, a namespace and a name, and a command or ReportState also
+  has its `correlationToken` and an endpoint with an `endpointId`. An
+  event without a usable header or `correlationToken` is refused with one
+  fixed error, as Alexa could not match any reply to it. A command or
+  ReportState without an endpoint is answered `INVALID_DIRECTIVE`.
+- Before replying: a command's answer must be an Alexa event, and any
+  `correlationToken` or `endpointId` it carries must be the directive's
+  (missing ones are filled in). Discover needs a list of endpoints with
+  an `endpointId` each, ReportState a list of properties with a namespace
+  and a name. Anything else is `INTERNAL_ERROR`. AcceptGrant is answered
+  with the function's own `AcceptGrant.Response` when the web API accepts
+  the grant.
+  Commands also send `X-Relay-Start`, the time the function started in
+  milliseconds since 1970, so the web API can time the hop from Lambda.
 
 When the web API does not answer with a 200, the reply is an Alexa
 `ErrorResponse` with a new `messageId`, the directive's
@@ -69,8 +88,10 @@ new one; a command or AcceptGrant is never sent twice.
 ### Logging
 
 Each directive writes one line of JSON: the directive's name, how it was
-handled, the web API's status and how long it took. Lines never hold
-tokens, directive payloads or the web API's answers. Failures are logged
+handled, the web API's status and how long it took. The name is logged
+only for directives Alexa sends to a skill like this one; for anything
+else the line has the route alone. Lines never hold tokens, directive
+payloads, the web API's answers or configuration values. Failures are logged
 at WARN or ERROR, everything else at INFO.
 
 ## Configuration
