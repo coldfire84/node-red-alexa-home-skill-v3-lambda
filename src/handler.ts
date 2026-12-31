@@ -176,6 +176,22 @@ function headerOf(event: unknown): Directive['directive']['header'] | undefined 
 }
 
 /**
+ * The route for a directive. A command or ReportState must name its
+ * endpoint; one that does not is answered INVALID_DIRECTIVE, as any other
+ * directive the handler cannot forward.
+ */
+function routeFor(
+  header: Directive['directive']['header'],
+  event: Directive,
+): Route {
+  const route = routeOf(header);
+  const needsEndpoint = route === 'command' || route === 'report-state';
+  return needsEndpoint && event.directive.endpoint === undefined
+    ? 'unsupported'
+    : route;
+}
+
+/**
  * The time budget for a web API call: the route's own budget, cut short so
  * that REPLY_MARGIN_MS is left before the function timeout.
  */
@@ -227,7 +243,7 @@ export function createHandler(dependencies: HandlerDependencies): AlexaHandler {
       );
     }
     const { namespace, name } = header;
-    const route = routeOf(header);
+    const route = routeFor(header, event);
     let web: Pick<LogEntry, 'web' | 'webMs'> = {};
     const timedWebApi: RouteWebApi = async (request) => {
       const sent = now();

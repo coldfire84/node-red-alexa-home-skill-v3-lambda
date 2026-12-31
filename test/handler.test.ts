@@ -69,11 +69,16 @@ describe('logging', () => {
   });
 
   it('logs a directive the handler could not answer', async () => {
-    const withoutEndpoint = { ...REPORT_STATE.directive, endpoint: undefined };
-    const [entry] = await logsFor(
-      { directive: withoutEndpoint },
-      { kind: 'hang' },
-    );
+    const broken = {
+      ...REPORT_STATE.directive,
+      endpoint: {
+        scope: { type: 'BearerToken', token: ACCESS_TOKEN },
+        get endpointId(): string {
+          throw new Error('unreadable endpoint');
+        },
+      },
+    };
+    const [entry] = await logsFor({ directive: broken }, { kind: 'hang' });
     expect(entry).toMatchObject({ route: 'report-state', outcome: 'threw' });
   });
 
