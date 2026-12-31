@@ -1,0 +1,178 @@
+import type { Agent } from 'node:https';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import type { Directive } from '../src/directive.js';
+import { createHandler } from '../src/handler.js';
+import {
+  KEEP_ALIVE_IDLE_MS,
+  createKeepAliveAgent,
+  createWebApi,
+  type WebApi,
+  type WebApiRequest,
+} from '../src/web-api.js';
+
+import { ACCEPT_GRANT, DISCOVER, REPORT_STATE, TURN_ON } from './directives.js';
+import { startWebStub, type WebBehaviour, type WebStub } from './web-stub.js';
+
+const TIMEOUT_MS = 1500;
+
+const GET: WebApiRequest = {
+  method: 'GET',
+  path: '/api/v1/devices',
+  token: 'token',
+  isSafeToRepeat: true,
+};
+
+const POST: WebApiRequest = {
+  method: 'POST',
+  path: '/api/v1/command2',
+  token: 'token',
+  body: { directive: {} },
+  isSafeToRepeat: false,
+};
+
+const OK: WebBehaviour = { kind: 'reply', status: 200, body: [] };
+
+/** A web server that has closed every idle keep-alive connection. */
+const CLOSES_REUSED: WebBehaviour = { ...OK, closeReusedConnections: true };
+
+const opened: { stub: WebStub; agent: Agent }[] = [];
+
+async function setUp(
+  behaviour: WebBehaviour,
+  options: { timeoutMs?: number; now?: () => number } = {},
+): Promise<{ stub: WebStub; agent: Agent; webApi: WebApi }> {
+  const stub = await startWebStub(behaviour);
+  const agent = createKeepAliveAgent();
+  opened.push({ stub, agent });
+  const webApi = createWebApi({
+    hostname: stub.hostname,
+    timeoutMs: options.timeoutMs ?? TIMEOUT_MS,
+    agent,
+    ...(options.now === undefined ? {} : { now: options.now }),
+  });
+  return { stub, agent, webApi };
+}
+
+afterEach(async () => {
+  for (const { stub, agent } of opened.splice(0)) {
+    agent.destroy();
+    await stub.close();
+  }
+});
+
+describe('connection reuse', () => {
+  it('sends calls in one environment over one TLS connection', async () => {
+    const { stub, webApi } = await setUp(OK);
+    for (const request of [GET, POST, GET]) {
+      await expect(webApi(request)).resolves.toMatchObject({ status: 200 });
+    }
+    expect(stub.connections()).toBe(1);
+  });
+
+  it('opens a new connection after a long idle gap instead of reusing one', async () => {
+    let clock = 0;
+    const { stub, webApi } = await setUp(CLOSES_REUSED, { now: () => clock });
+    await webApi(POST);
+    clock += KEEP_ALIVE_IDLE_MS + 1;
+    await expect(webApi(POST)).resolves.toMatchObject({ status: 200 });
+    expect(stub.connections()).toBe(2);
+    expect(stub.requests).toHaveLength(2);
+  });
+});
+
+describe('a reused connection closed by the server', () => {
+  it('repeats a request that is safe to repeat, once, on a new connection', async () => {
+    const { stub, webApi } = await setUp(CLOSES_REUSED);
+    await webApi(GET);
+    await expect(webApi(GET)).resolves.toMatchObject({ status: 200 });
+    expect(stub.requests).toHaveLength(3);
+    expect(stub.connections()).toBe(2);
+  });
+
+  it('never repeats a request that is not safe to repeat', async () => {
+    const { stub, webApi } = await setUp(CLOSES_REUSED);
+    await webApi(GET);
+    await expect(webApi(POST)).resolves.toEqual({
+      kind: 'failed',
+      reason: 'network',
+    });
+    expect(stub.requests).toHaveLength(2);
+  });
+
+  it('does not repeat once the time budget is spent', async () => {
+    let clock = 0;
+    const tick = (): number => (clock += 1000);
+    const { stub, webApi } = await setUp(CLOSES_REUSED, {
+      timeoutMs: 500,
+      now: tick,
+    });
+    await webApi(GET);
+    await expect(webApi(GET)).resolves.toEqual({
+      kind: 'failed',
+      reason: 'timeout',
+    });
+    expect(stub.requests).toHaveLength(2);
+  });
+
+  it.each([
+    ['Discover', DISCOVER, 2],
+    ['ReportState', REPORT_STATE, 2],
+    ['a command', TURN_ON, 1],
+    ['AcceptGrant', ACCEPT_GRANT, 1],
+  ])('sends %s this many times', async (_name, directive, times) => {
+    const stub = await startWebStub(CLOSES_REUSED);
+    const agent = createKeepAliveAgent();
+    opened.push({ stub, agent });
+    const handler = createHandler({
+      config: { webApiHostname: stub.hostname, webApiTimeoutMs: TIMEOUT_MS },
+      agent,
+      log: () => undefined,
+    });
+    await handler(TURN_ON as unknown as Directive);
+    const before = stub.requests.length;
+    await handler(directive as unknown as Directive);
+    expect(stub.requests.length - before).toBe(times);
+  });
+});
+
+describe('timeout', () => {
+  it('gives up after the time budget', async () => {
+    const { webApi } = await setUp({ kind: 'hang' }, { timeoutMs: 100 });
+    const started = performance.now();
+    await expect(webApi(GET)).resolves.toEqual({
+      kind: 'failed',
+      reason: 'timeout',
+    });
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('reports an answer cut off part-way as a network failure', async () => {
+    const { webApi } = await setUp({ kind: 'cut' });
+    await expect(webApi(GET)).resolves.toEqual({
+      kind: 'failed',
+      reason: 'network',
+    });
+  });
+
+  it('counts a slow body against the time budget', async () => {
+    const { webApi } = await setUp(
+      { kind: 'reply', status: 200, body: [], delayMs: 2000 },
+      { timeoutMs: 100 },
+    );
+    await expect(webApi(GET)).resolves.toEqual({
+      kind: 'failed',
+      reason: 'timeout',
+    });
+  });
+
+  it('reports a server that closes a new connection as a network failure', async () => {
+    const { stub, webApi } = await setUp({ kind: 'reset' });
+    await expect(webApi(GET)).resolves.toEqual({
+      kind: 'failed',
+      reason: 'network',
+    });
+    expect(stub.requests).toHaveLength(1);
+  });
+});
