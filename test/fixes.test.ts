@@ -61,7 +61,7 @@ describe('a command the web API refuses', () => {
     [418, 'INVALID_DIRECTIVE'],
     [429, 'RATE_LIMIT_EXCEEDED'],
     [500, 'INTERNAL_ERROR'],
-    [504, 'BRIDGE_UNREACHABLE'],
+    [504, 'ENDPOINT_UNREACHABLE'],
   ] as const;
 
   it.each(cases)(

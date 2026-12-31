@@ -118,7 +118,7 @@ describe('commands, ReportState and AcceptGrant', () => {
       TURN_ON,
       answerAfter(1700, { event: { header: { name: 'Response' } } }),
     );
-    expect(errorType(reply)).toBe('BRIDGE_UNREACHABLE');
+    expect(errorType(reply)).toBe('ENDPOINT_UNREACHABLE');
   });
 
   it('take their budget from WEB_API_TIMEOUT_MS', async () => {
@@ -127,7 +127,7 @@ describe('commands, ReportState and AcceptGrant', () => {
       answerAfter(500, { event: { header: { name: 'Response' } } }),
       { env: { WEB_API_TIMEOUT_MS: '300' } },
     );
-    expect(errorType(reply)).toBe('BRIDGE_UNREACHABLE');
+    expect(errorType(reply)).toBe('ENDPOINT_UNREACHABLE');
     expect(entry?.webMs).toBeGreaterThanOrEqual(290);
     expect(entry?.totalMs).toBeLessThan(300 + LATE_TIMER_SLACK_MS);
   });
@@ -147,7 +147,7 @@ describe('the margin before the function timeout', () => {
     const { reply, entry, requests } = await invoke(TURN_ON, HANG, {
       context: timeLeft(400),
     });
-    expect(errorType(reply)).toBe('BRIDGE_UNREACHABLE');
+    expect(errorType(reply)).toBe('ENDPOINT_UNREACHABLE');
     expect(entry).toMatchObject({ web: 'timeout' });
     expect(requests).toBe(0);
   });

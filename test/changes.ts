@@ -196,7 +196,7 @@ const ERROR_BY_STATUS: Readonly<Record<number, string>> = {
   418: 'INVALID_DIRECTIVE',
   429: 'RATE_LIMIT_EXCEEDED',
   503: 'ENDPOINT_UNREACHABLE',
-  504: 'BRIDGE_UNREACHABLE',
+  504: 'ENDPOINT_UNREACHABLE',
 };
 
 /** Discover allows fewer error types. */
@@ -208,7 +208,10 @@ const DISCOVER_ERROR_BY_STATUS: Readonly<Record<number, string>> = {
 function expectedErrorType(scenario: Scenario): string | undefined {
   const answer = webAnswer(scenario);
   if (answer.kind === 'unreachable') {
-    return 'BRIDGE_UNREACHABLE';
+    // Discover does not allow ENDPOINT_UNREACHABLE.
+    return scenario.kind === 'discover'
+      ? 'BRIDGE_UNREACHABLE'
+      : 'ENDPOINT_UNREACHABLE';
   }
   if (answer.kind === 'redirect') {
     return undefined;

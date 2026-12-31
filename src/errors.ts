@@ -19,10 +19,6 @@ export const ACCEPT_GRANT_FAILED = alexaError(
   'ACCEPT_GRANT_FAILED',
   'Failed to handle the AcceptGrant directive',
 );
-export const BRIDGE_UNREACHABLE = alexaError(
-  'BRIDGE_UNREACHABLE',
-  'Unable to reach endpoint because Node-RED Bridge appears to be offline',
-);
 export const ENDPOINT_UNREACHABLE = alexaError(
   'ENDPOINT_UNREACHABLE',
   'Target endpoint unavailable.',
@@ -68,6 +64,17 @@ const WEB_STATUS = {
   nodeRedTimedOut: 504,
 } as const;
 
+/*
+ * When no answer comes, the function cannot tell why: the web API may be
+ * slow, Node-RED may be offline, or the device's nodes may be disabled.
+ * Commands and ReportState then answer ENDPOINT_UNREACHABLE, which Alexa
+ * reads as the device not responding. BRIDGE_UNREACHABLE is kept for the
+ * web API's early answer, which says Node-RED is offline.
+ */
+const NO_ANSWER_IN_TIME = 'No answer from the web API in time.';
+const NO_CONNECTION = 'Could not connect to the web API.';
+const NODE_RED_TIMED_OUT = 'No answer from Node-RED in time.';
+
 /** Commands and ReportState. */
 const ENDPOINT_ERRORS: ReadonlyMap<number, AlexaError> = new Map([
   [WEB_STATUS.unauthorised, INVALID_AUTHORIZATION_CREDENTIAL],
@@ -77,21 +84,44 @@ const ENDPOINT_ERRORS: ReadonlyMap<number, AlexaError> = new Map([
   [WEB_STATUS.unsupportedDirective, INVALID_DIRECTIVE],
   [WEB_STATUS.rateLimited, RATE_LIMIT_EXCEEDED],
   [WEB_STATUS.nodeRedFailed, ENDPOINT_UNREACHABLE],
-  [WEB_STATUS.nodeRedTimedOut, BRIDGE_UNREACHABLE],
+  [
+    WEB_STATUS.nodeRedTimedOut,
+    alexaError('ENDPOINT_UNREACHABLE', NODE_RED_TIMED_OUT),
+  ],
 ]);
 
-/** Discover allows only a few error types (Alexa.Discovery documentation). */
+/** Commands and ReportState, when the web API gave no answer. */
+const ENDPOINT_NO_ANSWER = {
+  timeout: alexaError('ENDPOINT_UNREACHABLE', NO_ANSWER_IN_TIME),
+  network: alexaError('ENDPOINT_UNREACHABLE', NO_CONNECTION),
+} as const;
+
+/*
+ * Discover allows only BRIDGE_UNREACHABLE, EXPIRED_AUTHORIZATION_CREDENTIAL,
+ * INSUFFICIENT_PERMISSIONS, INTERNAL_ERROR and INVALID_AUTHORIZATION_CREDENTIAL
+ * (Alexa.Discovery documentation). ENDPOINT_UNREACHABLE is not one of
+ * them, so no answer stays BRIDGE_UNREACHABLE there.
+ */
 const DISCOVERY_ERRORS: ReadonlyMap<number, AlexaError> = new Map([
   [WEB_STATUS.unauthorised, INVALID_AUTHORIZATION_CREDENTIAL],
-  [WEB_STATUS.nodeRedTimedOut, BRIDGE_UNREACHABLE],
+  [
+    WEB_STATUS.nodeRedTimedOut,
+    alexaError('BRIDGE_UNREACHABLE', NODE_RED_TIMED_OUT),
+  ],
 ]);
+
+const DISCOVERY_NO_ANSWER = {
+  timeout: alexaError('BRIDGE_UNREACHABLE', NO_ANSWER_IN_TIME),
+  network: alexaError('BRIDGE_UNREACHABLE', NO_CONNECTION),
+} as const;
 
 function errorFor(
   errors: ReadonlyMap<number, AlexaError>,
+  noAnswer: Readonly<Record<'timeout' | 'network', AlexaError>>,
   result: WebApiResult,
 ): AlexaError {
   if (result.kind === 'failed') {
-    return BRIDGE_UNREACHABLE;
+    return noAnswer[result.reason];
   }
   return errors.get(result.status) ?? INTERNAL_ERROR;
 }
@@ -141,7 +171,7 @@ function earlyAnswerOf(result: WebApiResult): AlexaError | undefined {
 
 /** The error for a command or ReportState the web API did not answer with 200. */
 export function endpointErrorFor(result: WebApiResult): AlexaError {
-  return errorFor(ENDPOINT_ERRORS, result);
+  return errorFor(ENDPOINT_ERRORS, ENDPOINT_NO_ANSWER, result);
 }
 
 /**
@@ -154,5 +184,5 @@ export function commandErrorFor(result: WebApiResult): AlexaError {
 
 /** The error for a Discover the web API did not answer with 200. */
 export function discoveryErrorFor(result: WebApiResult): AlexaError {
-  return errorFor(DISCOVERY_ERRORS, result);
+  return errorFor(DISCOVERY_ERRORS, DISCOVERY_NO_ANSWER, result);
 }
