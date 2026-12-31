@@ -31,6 +31,14 @@ jobs:
       # Node.js and gitleaks at the versions in mise.toml.
       - uses: jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0
 
+      # Before any step that runs the repository's own code.
+      - name: Scan the pull request's commits for secrets
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: gitleaks git --redact --log-opts="${BASE_SHA}..${HEAD_SHA}" .
+
       - name: Install
         run: npm ci --no-audit --no-fund
 
@@ -42,13 +50,6 @@ jobs:
 
       - name: Test
         run: npm test
-
-      - name: Scan the pull request's commits for secrets
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: gitleaks git --redact --log-opts="${BASE_SHA}..${HEAD_SHA}" .
 
       - name: Build
         run: npm run build >> "$GITHUB_STEP_SUMMARY"
