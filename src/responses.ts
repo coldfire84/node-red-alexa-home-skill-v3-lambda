@@ -10,8 +10,9 @@ import { ACCEPT_GRANT_FAILED, type AlexaError } from './errors.js';
 
 /**
  * The messages this Lambda builds itself. Each has a new messageId; Alexa
- * requires one per message. Successful command and AcceptGrant
- * replies come from the web API and are passed through.
+ * requires one per message. Successful command replies come from the web
+ * API and are passed through, with the directive's correlationToken and
+ * endpointId.
  */
 
 /** The Alexa Smart Home API version of every message. */
@@ -54,6 +55,21 @@ export function stateReport(directive: Directive, properties: unknown) {
       payload: {},
     },
     context: { properties },
+  };
+}
+
+/** The reply to an AcceptGrant the web API accepted. */
+export function acceptGrantResponse() {
+  return {
+    event: {
+      header: {
+        messageId: randomUUID(),
+        namespace: 'Alexa.Authorization',
+        name: 'AcceptGrant.Response',
+        payloadVersion: ALEXA_PAYLOAD_VERSION,
+      },
+      payload: {},
+    },
   };
 }
 

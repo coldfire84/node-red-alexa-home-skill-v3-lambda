@@ -10,6 +10,7 @@ import {
   type Directive,
 } from './directive.js';
 import {
+  INTERNAL_ERROR,
   INVALID_AUTHORIZATION_CREDENTIAL,
   INVALID_DIRECTIVE,
   commandErrorFor,
@@ -19,6 +20,7 @@ import {
 import { consoleLogger, type LogEntry, type Logger } from './log.js';
 import {
   acceptGrantError,
+  acceptGrantResponse,
   discoverResponse,
   errorResponse,
   stateReport,
@@ -75,8 +77,75 @@ function isAlexaEvent(body: unknown): body is AlexaEvent {
 /** Whether a body is the web API's AcceptGrant.Response. */
 function isAcceptGrantResponse(body: unknown): body is AlexaEvent {
   return (
-    isAlexaEvent(body) && body.event.header.name === 'AcceptGrant.Response'
+    isAlexaEvent(body) &&
+    body.event.header.namespace === 'Alexa.Authorization' &&
+    body.event.header.name === 'AcceptGrant.Response'
   );
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Discover: a list of endpoints, each with an endpointId. May be empty. */
+function isEndpointList(body: unknown): boolean {
+  return (
+    Array.isArray(body) &&
+    body.every(
+      (endpoint) =>
+        isObject(endpoint) &&
+        typeof endpoint.endpointId === 'string' &&
+        endpoint.endpointId !== '',
+    )
+  );
+}
+
+/** ReportState: a list of properties, each with a namespace and a name. */
+function isPropertyList(body: unknown): boolean {
+  return (
+    Array.isArray(body) &&
+    body.every(
+      (property) =>
+        isObject(property) &&
+        typeof property.namespace === 'string' &&
+        typeof property.name === 'string',
+    )
+  );
+}
+
+/**
+ * The web API's reply to a command, for this directive: the
+ * correlationToken and endpointId the web API echoes must be the
+ * directive's, and are filled in when it leaves them out. Undefined for a
+ * reply that belongs to another directive; that is INTERNAL_ERROR.
+ */
+function commandReply(body: AlexaEvent, directive: Directive): unknown {
+  const { correlationToken } = directive.directive.header;
+  const { endpointId } = endpointOf(directive);
+  const event = body.event as AlexaEvent['event'] & {
+    readonly header: Record<string, unknown>;
+    readonly endpoint?: unknown;
+  };
+  const echoedToken = event.header.correlationToken;
+  if (echoedToken !== undefined && echoedToken !== correlationToken) {
+    return undefined;
+  }
+  const { endpoint } = event;
+  if (
+    endpoint !== undefined &&
+    (!isObject(endpoint) ||
+      (endpoint.endpointId !== undefined && endpoint.endpointId !== endpointId))
+  ) {
+    return undefined;
+  }
+  return {
+    ...body,
+    event: {
+      ...event,
+      header: { ...event.header, correlationToken },
+      endpoint: { ...endpoint, endpointId },
+    },
+  };
 }
 
 /**
@@ -131,8 +200,10 @@ const ROUTES: Readonly<Record<Route, RouteHandler>> = {
       body: directive,
       isSafeToRepeat: false,
     });
+    // The web API's success is answered with the Lambda's own
+    // AcceptGrant.Response; nothing else from its body is passed on.
     const ok = okBody(result, isAcceptGrantResponse);
-    return ok === undefined ? acceptGrantError() : ok.body;
+    return ok === undefined ? acceptGrantError() : acceptGrantResponse();
   },
   discover: async (directive, webApi) => {
     const token = discoveryToken(directive);
@@ -145,7 +216,7 @@ const ROUTES: Readonly<Record<Route, RouteHandler>> = {
       token,
       isSafeToRepeat: true,
     });
-    const ok = okBody(result, Array.isArray);
+    const ok = okBody(result, isEndpointList);
     return ok === undefined
       ? errorResponse(directive, discoveryErrorFor(result))
       : discoverResponse(ok.body);
@@ -166,9 +237,13 @@ const ROUTES: Readonly<Record<Route, RouteHandler>> = {
       isSafeToRepeat: false,
     });
     const ok = okBody(result, isAlexaEvent);
-    return ok === undefined
-      ? errorResponse(directive, commandErrorFor(result))
-      : ok.body;
+    if (ok === undefined) {
+      return errorResponse(directive, commandErrorFor(result));
+    }
+    return (
+      commandReply(ok.body as AlexaEvent, directive) ??
+      errorResponse(directive, INTERNAL_ERROR)
+    );
   },
   'report-state': async (directive, webApi) => {
     const token = endpointToken(directive);
@@ -182,7 +257,7 @@ const ROUTES: Readonly<Record<Route, RouteHandler>> = {
       token,
       isSafeToRepeat: true,
     });
-    const ok = okBody(result, Array.isArray);
+    const ok = okBody(result, isPropertyList);
     return ok === undefined
       ? errorResponse(directive, endpointErrorFor(result))
       : stateReport(directive, ok.body);

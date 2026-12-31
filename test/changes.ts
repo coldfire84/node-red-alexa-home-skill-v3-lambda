@@ -321,9 +321,24 @@ function isAlexaEvent(body: unknown): boolean {
   );
 }
 
+function isObjectList(body: unknown, keys: readonly string[]): boolean {
+  return (
+    Array.isArray(body) &&
+    body.every(
+      (item: unknown) =>
+        typeof item === 'object' &&
+        item !== null &&
+        keys.every(
+          (key) => typeof (item as Record<string, unknown>)[key] === 'string',
+        ),
+    )
+  );
+}
+
 /**
  * A 200 is used only when its body has the expected shape: an Alexa event
- * for commands and AcceptGrant, a list for Discover and ReportState.
+ * for commands and AcceptGrant, a list of endpoints with an endpointId for
+ * Discover, a list of properties with a namespace and name for ReportState.
  * Anything else (an empty or HTML body, say) is INTERNAL_ERROR, or
  * ACCEPT_GRANT_FAILED for AcceptGrant.
  */
@@ -335,10 +350,14 @@ const unexpectedBodiesAreErrors: Change = (scenario, outcome) => {
   if (!isOk || scenario.kind === 'not-forwarded') {
     return outcome;
   }
-  const isExpected =
-    scenario.kind === 'command' || scenario.kind === 'accept-grant'
-      ? isAlexaEvent
-      : Array.isArray;
+  const isExpected = (body: unknown): boolean => {
+    if (scenario.kind === 'command' || scenario.kind === 'accept-grant') {
+      return isAlexaEvent(body);
+    }
+    return scenario.kind === 'discover'
+      ? isObjectList(body, ['endpointId'])
+      : isObjectList(body, ['namespace', 'name']);
+  };
   if (isExpected(receivedBody(scenario))) {
     return outcome;
   }
@@ -389,6 +408,30 @@ const acceptGrantFailuresAreBuiltHere: Change = (scenario, outcome) => {
     : outcome;
 };
 
+/**
+ * The web API's AcceptGrant.Response is not passed through: the Lambda
+ * answers with its own, with a new messageId and an empty payload.
+ */
+const acceptGrantResponsesAreBuiltHere: Change = (scenario, outcome) => {
+  const reply = replyOf(outcome);
+  return scenario.kind === 'accept-grant' &&
+    reply?.event?.header?.name === 'AcceptGrant.Response'
+    ? {
+        reply: {
+          event: {
+            header: {
+              messageId: newMessageId(scenario),
+              namespace: 'Alexa.Authorization',
+              name: 'AcceptGrant.Response',
+              payloadVersion: '3',
+            },
+            payload: {},
+          },
+        },
+      }
+    : outcome;
+};
+
 const CHANGES: readonly Change[] = [
   newMessageIds,
   stateReportPayloadInEvent,
@@ -400,6 +443,7 @@ const CHANGES: readonly Change[] = [
   unexpectedBodiesAreErrors,
   redirectsAreNotFollowed,
   acceptGrantFailuresAreBuiltHere,
+  acceptGrantResponsesAreBuiltHere,
 ];
 
 /** What the TypeScript handler does in a scenario. */
