@@ -96,9 +96,57 @@ function errorFor(
   return errors.get(result.status) ?? INTERNAL_ERROR;
 }
 
+/**
+ * The web API's early answers to a command: a 503 at once, with the body
+ * exactly {"error": "<reason>"}, when the command cannot be delivered.
+ */
+const EARLY_ANSWERS: ReadonlyMap<string, AlexaError> = new Map([
+  [
+    'SERVICE',
+    alexaError(
+      'INTERNAL_ERROR',
+      'The service could not pass the command to Node-RED.',
+    ),
+  ],
+  ['BRIDGE_UNREACHABLE', alexaError('BRIDGE_UNREACHABLE', 'Node-RED is offline.')],
+  [
+    'ENDPOINT_UNREACHABLE',
+    alexaError(
+      'ENDPOINT_UNREACHABLE',
+      'The device is not available in Node-RED.',
+    ),
+  ],
+]);
+
+/** The error an early answer names, or undefined for any other answer. */
+function earlyAnswerOf(result: WebApiResult): AlexaError | undefined {
+  if (
+    result.kind !== 'response' ||
+    result.status !== WEB_STATUS.nodeRedFailed ||
+    typeof result.body !== 'object' ||
+    result.body === null ||
+    Array.isArray(result.body)
+  ) {
+    return undefined;
+  }
+  const keys = Object.keys(result.body);
+  const reason = (result.body as { error?: unknown }).error;
+  return keys.length === 1 && keys[0] === 'error' && typeof reason === 'string'
+    ? EARLY_ANSWERS.get(reason)
+    : undefined;
+}
+
 /** The error for a command or ReportState the web API did not answer with 200. */
 export function endpointErrorFor(result: WebApiResult): AlexaError {
   return errorFor(ENDPOINT_ERRORS, result);
+}
+
+/**
+ * The error for a command the web API did not answer with 200: the early
+ * answer's own type when it sent one, otherwise as for endpointErrorFor.
+ */
+export function commandErrorFor(result: WebApiResult): AlexaError {
+  return earlyAnswerOf(result) ?? endpointErrorFor(result);
 }
 
 /** The error for a Discover the web API did not answer with 200. */

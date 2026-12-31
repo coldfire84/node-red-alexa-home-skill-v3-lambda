@@ -314,6 +314,24 @@ function commandScenarios(): Scenario[] {
     ['429 rate limited', text(429, 'Too many requests'), failed],
     ['500 server error', text(500), failed],
     ['503 Node-RED reported failure', json(503, response), failed],
+    ['503 early answer SERVICE', json(503, { error: 'SERVICE' }), failed],
+    [
+      '503 early answer BRIDGE_UNREACHABLE',
+      json(503, { error: 'BRIDGE_UNREACHABLE' }),
+      failed,
+    ],
+    [
+      '503 early answer ENDPOINT_UNREACHABLE',
+      json(503, { error: 'ENDPOINT_UNREACHABLE' }),
+      failed,
+    ],
+    [
+      '503 with more than the early answer',
+      json(503, { error: 'SERVICE', detail: 'maintenance' }),
+      failed,
+    ],
+    ['503 with an unknown reason', json(503, { error: 'toString' }), failed],
+    ['503 with a list', json(503, ['SERVICE']), failed],
     [
       '504 no ack, inside the HTTP timeout',
       early(504, { error: 'timeout' }),
@@ -366,6 +384,11 @@ function reportStateScenarios(): Scenario[] {
     ['429 rate limited', text(429), failed],
     ['500 no state', text(500), failed],
     ['503', text(503), failed],
+    [
+      '503 with an early answer body',
+      json(503, { error: 'BRIDGE_UNREACHABLE' }),
+      failed,
+    ],
     ['no answer', HANG, failed],
     ['connection refused', REFUSED, failed],
   ];

@@ -32,6 +32,8 @@ export interface WebApiRequest {
   readonly token: string;
   /** Sent as JSON. */
   readonly body?: unknown;
+  /** More headers to send with the request. */
+  readonly headers?: Readonly<Record<string, string>>;
   /**
    * Whether the request may be sent again when a reused keep-alive
    * connection turns out to be closed before any answer. Only for requests
@@ -97,6 +99,7 @@ function parseBody(text: string): unknown {
 
 function headersFor(request: WebApiRequest, body: string | undefined) {
   const headers: Record<string, string> = {
+    ...request.headers,
     Accept: ACCEPT,
     Authorization: `Bearer ${request.token}`,
   };

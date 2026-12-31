@@ -264,6 +264,43 @@ const statusesMapToErrorTypes: Change = (scenario, outcome) => {
   return type === undefined ? outcome : errorReply(scenario, type);
 };
 
+/** The Alexa error type of each early answer the web API sends to a command. */
+const EARLY_ANSWER_TYPES: Readonly<Record<string, string>> = {
+  SERVICE: 'INTERNAL_ERROR',
+  BRIDGE_UNREACHABLE: 'BRIDGE_UNREACHABLE',
+  ENDPOINT_UNREACHABLE: 'ENDPOINT_UNREACHABLE',
+};
+
+function earlyAnswerType(scenario: Scenario): string | undefined {
+  const { web } = scenario;
+  if (scenario.kind !== 'command' || web.kind !== 'reply' || web.status !== 503) {
+    return undefined;
+  }
+  const { body } = web;
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    return undefined;
+  }
+  const keys = Object.keys(body);
+  const reason = (body as { error?: unknown }).error;
+  return keys.length === 1 &&
+    keys[0] === 'error' &&
+    typeof reason === 'string' &&
+    Object.hasOwn(EARLY_ANSWER_TYPES, reason)
+    ? EARLY_ANSWER_TYPES[reason]
+    : undefined;
+}
+
+/**
+ * A command the web API answers at once with a 503 and exactly
+ * {"error": "<reason>"} gets the Alexa error type that reason names:
+ * SERVICE is INTERNAL_ERROR, BRIDGE_UNREACHABLE and ENDPOINT_UNREACHABLE
+ * keep their names. Any other 503 stays ENDPOINT_UNREACHABLE.
+ */
+const earlyAnswersKeepTheirType: Change = (scenario, outcome) => {
+  const type = earlyAnswerType(scenario);
+  return type === undefined ? outcome : errorReply(scenario, type);
+};
+
 /** The body the Lambda received with its 200, after any redirect. */
 function receivedBody(scenario: Scenario): unknown {
   const { web } = scenario;
@@ -355,6 +392,7 @@ const CHANGES: readonly Change[] = [
   unforwardedWithoutEndpointIsAnswered,
   unknownNamesAreAnswered,
   statusesMapToErrorTypes,
+  earlyAnswersKeepTheirType,
   unexpectedBodiesAreErrors,
   redirectsAreNotFollowed,
   acceptGrantFailuresAreBuiltHere,

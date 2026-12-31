@@ -46,6 +46,8 @@ export interface WebStub {
   /** host:port, as WEB_API_HOSTNAME. */
   readonly hostname: string;
   readonly requests: readonly RecordedRequest[];
+  /** Every header of each request, in the same order as requests. */
+  readonly headers: readonly Readonly<Record<string, unknown>>[];
   /** TLS connections opened so far. */
   connections(): number;
   close(): Promise<void>;
@@ -140,6 +142,7 @@ async function stop(server: Server): Promise<void> {
 /** Starts a stand-in web API that behaves as described for every request. */
 export async function startWebStub(behaviour: WebBehaviour): Promise<WebStub> {
   const requests: RecordedRequest[] = [];
+  const headers: Record<string, unknown>[] = [];
   const served = new WeakSet<object>();
   let connections = 0;
   const timers: NodeJS.Timeout[] = [];
@@ -165,6 +168,7 @@ export async function startWebStub(behaviour: WebBehaviour): Promise<WebStub> {
         accept: request.headers.accept,
         body: parseBody(Buffer.concat(chunks).toString('utf8')),
       });
+      headers.push({ ...request.headers });
       if (path === REDIRECT_TARGET) {
         reply(
           response,
@@ -199,6 +203,7 @@ export async function startWebStub(behaviour: WebBehaviour): Promise<WebStub> {
   return {
     hostname,
     requests,
+    headers,
     connections: () => connections,
     close: async () => {
       for (const timer of timers) {

@@ -7,6 +7,7 @@ import {
 } from './directive.js';
 import {
   INVALID_DIRECTIVE,
+  commandErrorFor,
   discoveryErrorFor,
   endpointErrorFor,
 } from './errors.js';
@@ -44,6 +45,8 @@ export interface HandlerDependencies {
   readonly agent?: Agent;
   readonly log?: Logger;
   readonly now?: () => number;
+  /** The time of day in epoch milliseconds, for X-Relay-Start. */
+  readonly wallClock?: () => number;
 }
 
 const HTTP_OK = 200;
@@ -90,9 +93,14 @@ type RouteWebApi = (
   request: Omit<WebApiRequest, 'timeoutMs'>,
 ) => Promise<WebApiResult>;
 
+/**
+ * A route: the directive, the web API, and when the handler started, in
+ * epoch milliseconds.
+ */
 type RouteHandler = (
   directive: Directive,
   webApi: RouteWebApi,
+  startedAtMs: number,
 ) => Promise<unknown>;
 
 const ROUTES: Readonly<Record<Route, RouteHandler>> = {
@@ -119,17 +127,20 @@ const ROUTES: Readonly<Record<Route, RouteHandler>> = {
       ? errorResponse(directive, discoveryErrorFor(result))
       : discoverResponse(directive, ok.body);
   },
-  command: async (directive, webApi) => {
+  command: async (directive, webApi, startedAtMs) => {
     const result = await webApi({
       method: 'POST',
       path: '/api/v1/command2',
       token: endpointToken(directive),
       body: directive,
+      // When the handler started, so the web API can time the hop from
+      // here to it. The web API does not need it to answer.
+      headers: { 'X-Relay-Start': String(startedAtMs) },
       isSafeToRepeat: false,
     });
     const ok = okBody(result, isAlexaEvent);
     return ok === undefined
-      ? errorResponse(directive, endpointErrorFor(result))
+      ? errorResponse(directive, commandErrorFor(result))
       : ok.body;
   },
   'report-state': async (directive, webApi) => {
@@ -176,6 +187,7 @@ function budgetFor(
 export function createHandler(dependencies: HandlerDependencies): AlexaHandler {
   const log = dependencies.log ?? consoleLogger;
   const now = dependencies.now ?? (() => performance.now());
+  const wallClock = dependencies.wallClock ?? Date.now;
   const { config } = dependencies;
   const callWebApi = createWebApi({
     hostname: config.webApiHostname,
@@ -183,6 +195,7 @@ export function createHandler(dependencies: HandlerDependencies): AlexaHandler {
     now,
   });
   return async (event, context) => {
+    const startedAtMs = wallClock();
     const started = now();
     const { namespace, name } = event.directive.header;
     const route = routeOf(event.directive.header);
@@ -210,7 +223,7 @@ export function createHandler(dependencies: HandlerDependencies): AlexaHandler {
       });
     };
     try {
-      const reply = await ROUTES[route](event, timedWebApi);
+      const reply = await ROUTES[route](event, timedWebApi, startedAtMs);
       finish('replied');
       return reply;
     } catch (error) {
