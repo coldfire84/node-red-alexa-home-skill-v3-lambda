@@ -92,6 +92,9 @@ export function createKeepAliveAgent(): Agent {
     // connections that sat idle for longer before reusing one.
     timeout: KEEP_ALIVE_IDLE_MS,
     scheduling: 'lifo',
+    // Node's default, set here so it cannot be lost: the web API's
+    // certificate must be valid for its host name.
+    rejectUnauthorized: true,
   });
 }
 

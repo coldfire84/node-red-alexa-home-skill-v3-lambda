@@ -229,3 +229,11 @@ describe('timeout', () => {
     expect(stub.requests).toHaveLength(1);
   });
 });
+
+describe('the keep-alive agent', () => {
+  it('checks the web API certificate', () => {
+    const agent = createKeepAliveAgent();
+    expect(agent.options.rejectUnauthorized).toBe(true);
+    agent.destroy();
+  });
+});
