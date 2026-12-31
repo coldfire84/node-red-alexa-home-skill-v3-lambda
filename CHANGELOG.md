@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.1
+
+### Fixed
+
+- A command or ReportState that gets no answer in time, cannot reach the
+  web API, or gets a 504 from it is now answered `ENDPOINT_UNREACHABLE`,
+  as before 0.3.0. 0.3.0 answered `BRIDGE_UNREACHABLE`, so Alexa said the
+  hub may be offline when Node-RED was online and only the device's nodes
+  were disabled. The function cannot tell why no answer came, so it no
+  longer blames the bridge. `BRIDGE_UNREACHABLE` is only sent when the
+  web API answers a command with a 503 and `{"error":"BRIDGE_UNREACHABLE"}`.
+- Discover keeps `BRIDGE_UNREACHABLE` in these cases, because Alexa does
+  not allow `ENDPOINT_UNREACHABLE` for Discover.
+- The error messages say what happened: no answer from the web API in
+  time, no connection to the web API, or no answer from Node-RED in time.
+  Alexa does not read them out.
+
 ## 0.3.0
 
 The handler is rewritten in TypeScript for the `nodejs26.x` runtime on
